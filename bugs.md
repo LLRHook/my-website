@@ -38,7 +38,7 @@ the end of their section, sorted by id on read.
 
 ## Open
 ### [BUG-1791951243] npm audit reports dependency security advisories
-- [ ] **Severity:** med
+- [x] **Severity:** med
 - **Area:** deps, security
 - **File(s):** package.json, package-lock.json
 - **Observation:** `npm ci` at 6ec878b reports 7 high-severity advisories. Two are in the production tree under `next@16.3.8`: `sharp@0.35.4` (librsvg, CVE-2026-96889, GHSA-wq5f-xc86-pv6w) and `source-map-js@1.2.1` via `postcss` (GHSA-68fv-2mgg-jv7q, event-loop DoS from crafted source maps). Five are dev-only, through `eslint-config-next` (`@next/eslint-plugin-next`, `fast-glob`, `micromatch`, `braces`). Exposure is low: no code imports `next/image` or `sharp`, and `postcss` source maps are only read at build time from repository files. Found by the `/protocol-v-and-v` Stage 0 install.
@@ -46,7 +46,8 @@ the end of their section, sorted by id on read.
 - **Repro / Notes:** `npm ci && npm audit`. `npm audit fix` resolves `sharp` and `source-map-js` without a semver-major change. Its suggested fix for the `eslint-config-next` chain is a downgrade to 14.2.35, which is wrong for Next 16; check `docs/dependency-update.md` and the current `eslint-config-next` release instead. CI runs no audit gate.
 - **Bump:** patch
 - **October 22 follow-up:** Current baseline: 11 affected packages (1 critical, 8 high, 2 moderate). Raise Next.js and matching eslint-config-next to `^16.4.2`, Vitest to `^5.0.5`, and refresh compatible transitive resolutions (Vite 8.3.5, sharp 0.35.5, source-map-js 1.2.2). Audit now reports 5 high findings, all from the development-only braces chain; production audit reports zero. Official braces latest remains 3.0.3 with no patched release, including through current Next lint tooling. Keep this ticket open; do not downgrade Next's lint config to 14 or use an unofficial override. See [maintenance evidence and compatibility holds](docs/dependency-security-2026-10-22.md).
-- **Status:** open
+- **Fix:** Upgraded compatible dependencies on 2026-12-31 (`next` and `eslint-config-next` `^16.5.3`, `react`/`react-dom` `^19.3.1`, `vitest` `^5.1.2`, `@playwright/test` `^1.66.1`, `@types/node` `24.19.5`, `@types/react` `19.3.4`, `sharp` `0.35.6`) and refreshed compatible transitive lockfile resolutions (`npm audit fix`, no `--force`). Upstream withdrawn advisory GHSA-vfj7-8cjw-p6xm (`braces`) and the upgraded packages drop `npm audit` from 13 vulnerabilities (2 critical, 2 high, 9 moderate; 2 moderate in prod; `next@16.4.2` `SecurityFatalError` on build) to 0 vulnerabilities across both `npm audit` and `npm audit --omit=dev`. Retained ESLint 9.39.5 (`eslint-plugin-react` peer cap `^9.7`) and TypeScript 6.0.3 (`@typescript-eslint/parser` and `eslint-config-next` peer cap `<6.1.0`).
+- **Status:** fixed-pending-migration
 
 
 ### [BUG-1792699167] Public project fallback reuses rejected credentials and can list the token owner
@@ -127,6 +128,17 @@ the end of their section, sorted by id on read.
 - **Repro / Notes:** `npx playwright test -g "daily table"` against a local production build.
 - **Bump:** patch
 - **Status:** open
+
+### [BUG-1798759600] GitHub repository listing lacks pagination bounds, deduplication, item validation, and stale-while-error caching
+- [x] **Severity:** med
+- **Area:** github-api, performance, frontend
+- **File(s):** app/lib/github.ts, app/lib/pages.ts, app/projects/route.ts, app/lib/github.test.ts, app/lib/pages.test.ts, app/projects/route.test.ts
+- **Observation:** `fetchPaginatedRepos` loops `while (true)` without a page bound or ID deduplication, `fetchRepoList` reads `r.owner.login` and `r.pushed_at` without validating item shape (a single malformed element or `pushed_at: null` empty repository throws `TypeError` and breaks `/projects`), and transient GitHub failures during ISR revalidation replace the repository list with an empty 200 response cached for a full hour (`revalidate = 3600`) instead of serving a last-known-good cache or using conditional `ETag` (`304 Not Modified`) revalidation.
+- **Expected:** Validate and sanitize each repository item safely (including nullable `pushed_at` and HTTP(S) `html_url`), cap pagination and deduplicate IDs across pages, coalesce concurrent requests, use conditional `If-None-Match` (`304`) to save rate-limit quota, fall back to last-known-good cached repos on transient upstream failure, and shorten `Cache-Control` when serving a degraded empty state.
+- **Repro / Notes:** Synthetic Vitest regressions for `pushed_at: null`, malformed elements, duplicate IDs across pages, repeating full pages, concurrent calls, `304 Not Modified`, transient 500/429 stale fallback, and cold-start degraded `Cache-Control` on `/projects`.
+- **Bump:** patch
+- **Fix:** Added per-item schema validation (`normalizeRepo`), nullable `pushed_at` fallback (`updated_at` -> `created_at` -> `""`), disabled-repo filtering, bounded pagination (`MAX_PAGES = 10`), cross-page ID deduplication with repeating-page early exit, single-flight coalescing, conditional `If-None-Match`/`304 Not Modified` revalidation, fresh TTL + 24h last-known-good stale fallback (`fetchRepoListWithStatus`), and status-aware `Cache-Control` in `app/projects/route.ts` (`max-age=30` on degraded empty, `max-age=60` on stale fallback). Hardened `projectsBody()` for blank descriptions, non-HTTP(S) `htmlUrl`, and empty `pushedAt`. Verified with synthetic Vitest suites in `app/lib/github.test.ts`, `app/lib/pages.test.ts`, and `app/projects/route.test.ts`.
+- **Status:** fixed-pending-migration
 
 ## Migrated to changelog
 

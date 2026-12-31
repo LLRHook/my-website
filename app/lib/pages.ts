@@ -8,7 +8,7 @@ const external = 'target="_blank" rel="noopener noreferrer"';
 const profile = 'target="_blank" rel="me noopener noreferrer"';
 const paragraph = (text: string) => `<p>${esc(text)}</p>`;
 const extLink = (label: string, href: string) => `<a href="${esc(href)}" ${external}>${esc(label)}</a>`;
-const portrait = '<img class="portrait" decoding="async" fetchpriority="high" src="/victor-profile.jpg" width="120" height="120" alt="Victor\'s illustrated GitHub profile portrait">';
+const portrait = '<picture><source type="image/avif" srcset="/victor-profile-120.avif 1x, /victor-profile-240.avif 2x"><source type="image/webp" srcset="/victor-profile-120.webp 1x, /victor-profile-240.webp 2x"><img class="portrait" decoding="async" fetchpriority="high" src="/victor-profile.jpg" width="120" height="120" alt="Victor\'s illustrated GitHub profile portrait"></picture>';
 
 export function homeBody(): string {
   const lines = ["who I am, what I work on, and my work and project history", "everything public on my GitHub, updated hourly", "experience, projects and education (PDF too)", "GoStopTCG singles on TCGplayer and CardTrader", "email, GitHub and LinkedIn"];
@@ -159,14 +159,20 @@ export function tokenBurner(stats: TokenStats | null): string {
     + `<h3>By model</h3><ul class="burner-models">${models}</ul>${dailyChart(stats)}</section>`;
 }
 
-export function projectsBody(repos: RepoSummary[], stats: TokenStats | null = null): string {
-  const projects = repos.filter((repo) => repo.name.toLowerCase() !== repo.owner.toLowerCase()).map(presentProject).filter((repo) => repo.description).sort((a, b) => b.pushedAt.localeCompare(a.pushedAt));
+export function projectsBody(repos: RepoSummary[], stats: TokenStats | null = null, preRenderedBurner?: string): string {
+  const projects = repos
+    .filter((repo) => repo.name.toLowerCase() !== repo.owner.toLowerCase() && /^https?:\/\//i.test(repo.htmlUrl))
+    .map(presentProject)
+    .filter((repo) => Boolean(repo.description?.trim()))
+    .sort((a, b) => (b.pushedAt || "").localeCompare(a.pushedAt || ""));
   const rows = projects.map((repo) => {
     const demo = repo.homepage && /^https?:\/\//i.test(repo.homepage) ? ` &middot; <a href="${esc(repo.homepage)}" ${external}>demo</a>` : "";
-    const date = repo.pushedAt.slice(0, 10);
-    return `<tr><td><a href="${esc(repo.htmlUrl)}" ${external}>${esc(repo.name)}</a>${demo}</td><td>${esc(repo.description!)}</td><td>${repo.language ? esc(repo.language) : "&mdash;"}</td><td>${esc(String(repo.stars))}</td><td><time datetime="${esc(repo.pushedAt)}">${esc(date)}</time></td></tr>`;
+    const date = repo.pushedAt ? repo.pushedAt.slice(0, 10) : "";
+    const updatedCell = date ? `<time datetime="${esc(repo.pushedAt)}">${esc(date)}</time>` : "&mdash;";
+    return `<tr><td><a href="${esc(repo.htmlUrl)}" ${external}>${esc(repo.name)}</a>${demo}</td><td>${esc(repo.description!.trim())}</td><td>${repo.language ? esc(repo.language) : "&mdash;"}</td><td>${esc(String(repo.stars))}</td><td>${updatedCell}</td></tr>`;
   }).join("");
-  return `<h1>Projects</h1><p>Products, developer tools, and the engineering behind them.</p>${tokenBurner(stats)}<h2>Repositories</h2><p>This list comes straight from my GitHub and refreshes every hour.</p>${projects.length ? `<div class="table-wrap" role="region" aria-labelledby="repositories-caption" tabindex="0"><table class="projects"><caption id="repositories-caption">Public repositories</caption><thead><tr><th scope="col">Project</th><th scope="col">What it is</th><th scope="col">Language</th><th scope="col">Stars</th><th scope="col">Updated</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="notice">The project list did not load. See all my work on <a href="${esc(GITHUB_HREF)}" ${external}>GitHub</a>.</p>`}<p>More on <a href="${esc(GITHUB_HREF)}" ${external}>github.com/LLRHook</a>.</p>`;
+  const burnerHtml = preRenderedBurner ?? tokenBurner(stats);
+  return `<h1>Projects</h1><p>Products, developer tools, and the engineering behind them.</p>${burnerHtml}<h2>Repositories</h2><p>This list comes straight from my GitHub and refreshes every hour.</p>${projects.length ? `<div class="table-wrap" role="region" aria-labelledby="repositories-caption" tabindex="0"><table class="projects"><caption id="repositories-caption">Public repositories</caption><thead><tr><th scope="col">Project</th><th scope="col">What it is</th><th scope="col">Language</th><th scope="col">Stars</th><th scope="col">Updated</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="notice">The project list did not load. See all my work on <a href="${esc(GITHUB_HREF)}" ${external}>GitHub</a>.</p>`}<p>More on <a href="${esc(GITHUB_HREF)}" ${external}>github.com/LLRHook</a>.</p>`;
 }
 
 export function shopBody(): string {

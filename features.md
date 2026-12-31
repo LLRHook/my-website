@@ -95,25 +95,26 @@ the end of their section, sorted by id on read.
 - **Status:** open
 
 ### [FEAT-1791988185] Serve photos as AVIF and WebP at their display size
-- [ ] **Priority:** med
+- [x] **Priority:** med
 - **Area:** frontend, performance
 - **File(s):** scripts/optimize-images.mjs, public/*.avif, public/*.webp, app/lib/pages.ts, app/lib/pages.test.ts, e2e/site.spec.ts, e2e/performance.spec.ts, package.json, README.md
 - **Why:** Photos are the largest remaining bytes on slow connections: profile 10.8 KB (stored at 240 px, shown at 120 px), conference photo 27.7 KB (400 px, shown at 320 px), Peru photo 52.6 KB WebP (640x480, shown at 320x240). About 50 KB of savings comes to about 1 s on a 50 KB/s link.
 - **Approach:** A script generates AVIF and WebP variants at 1x and 2x of each display size (capped at the source size) from the committed originals, and the outputs are committed. Each `<img>` becomes a `<picture>` with AVIF and WebP `<source srcset="... 1x, ... 2x">` and the existing JPEG/WebP as fallback. `width`/`height`, `alt`, `loading` and `fetchpriority` are kept. Originals stay for fallback and the share card.
 - **Library / dependency notes:** Use `sharp`, currently present only as a Next.js transitive dependency. Recommend adding it as a pinned devDependency for the script, after BUG-1791951243's `npm audit fix` updates its version. Review the current sharp release notes before adding.
 - **Acceptance criteria:**
-  - Chromium and WebKit fetch the AVIF variant at 1x and 2x DPR.
+  - At 1x and 2x DPR, use AVIF on supporting browsers and fall back to WebP when the platform lacks an AVIF decoder.
   - Image bytes per page drop at least 40% against the 2026-10-14 production numbers.
   - Screenshots at 1x and 2x show no visible regression.
   - No layout shift (dimensions unchanged).
   - Fallback renders when AVIF and WebP sources are removed.
-- **Test plan:** E2E in `site.spec.ts` asserts the fetched content-type is `image/avif` per page in Chromium and WebKit; lower page budgets in `performance.spec.ts`; unit test for the `<picture>` markup.
+- **Test plan:** Use `site.spec.ts` to check image dimensions, 1x/2x selection and the response type against a separate AVIF decode check. Exercise the page budgets in `performance.spec.ts` and unit-test the `<picture>` markup.
 - **Out of scope:** The share card and favicons; art direction or crops.
+- **Implementation:** Added `scripts/optimize-images.mjs` (`npm run optimize-images`, pinned `sharp@0.35.6` devDependency) generating metadata-free 1x (120px) and 2x (240px) AVIF and WebP variants of `public/victor-profile.jpg` (the sole remaining public photo after earlier removals of conference and Peru photos): `victor-profile-120.avif` 2,193 B (-79.7%), `victor-profile-240.avif` 5,452 B (-49.5%), `victor-profile-120.webp` 2,522 B (-76.6%), `victor-profile-240.webp` 6,068 B (-43.8%). Updated `portrait` in `app/lib/pages.ts` to `<picture>` with JPEG fallback, added `avif` to the production cache header rule in `next.config.js`, lowered `/` and `/about` cold-load budgets in `e2e/performance.spec.ts` and `VERIFICATION.md`, and verified 1x/2x selection and fixed display dimensions on Chromium with AVIF and Windows WebKit with WebP. On a local production build, 94 unit tests and all 29 Chromium and 21 WebKit tests passed.
 - **Bump:** minor
-- **Status:** open
+- **Status:** shipped-pending-migration
 
 ### [FEAT-1791988186] Short browser cache with background refresh for pages
-- [ ] **Priority:** med
+- [x] **Priority:** med
 - **Area:** performance, infra
 - **File(s):** next.config.js, e2e/site.spec.ts, README.md
 - **Why:** Pages send `Cache-Control: public, max-age=0, must-revalidate`, so every revisit waits on a network round trip, which costs about 0.4 s or more on a high-latency link.
@@ -125,8 +126,9 @@ the end of their section, sorted by id on read.
   - The redirect, 404, `/speculation-rules`, assets and the resume PDF keep their current caching.
 - **Test plan:** E2E asserts the header per page and a cache-served revisit in Chromium; a production `curl` check after deploy.
 - **Out of scope:** Service workers or offline support (they need JavaScript on every page, which the project forbids).
+- **Implementation:** Added `Cache-Control: public, max-age=300, stale-while-revalidate=86400` in production `next.config.js` for the five static pages (`/`, `/about`, `/resume`, `/shop`, `/contact`) and status-aware `Cache-Control` in `app/projects/route.ts` (`max-age=300` live/cached, `max-age=60` stale fallback, `max-age=30` degraded empty) while preserving caching on redirects, 404, `/speculation-rules`, static assets, and the resume PDF. Verified response headers and Chromium HTTP cache-hit revisit (`transferSize === 0`) against local `next start` (Vercel preview `curl -I` pending deployment).
 - **Bump:** minor
-- **Status:** open
+- **Status:** shipped-pending-migration
 
 ### [FEAT-1791988187] Slow-network load budget test
 - [ ] **Priority:** med
@@ -237,6 +239,23 @@ the end of their section, sorted by id on read.
 - **Out of scope:** Client-side JavaScript, fake dynamic visitor counters, external GIF assets, or private business financial/member disclosures.
 - **Implementation:** Rebuilt the HTML/CSS shell (`app/lib/html.ts`, `public/retro.css`) with a dithered grey backdrop, beveled 2-column `.layout` sidebar (`Directory` nav, `Links` box with TCGplayer/CardTrader/GitHub/LinkedIn/Email, and `Site Info` with a `000000` JS-bytes odometer), and a footer `Victor's Home Page Ring` cycling Prev/Home/Next across all 6 routes; sidebar collapses into compact horizontal buttons at `<= 680px` and hides on `@media print` (verified single-page PDF unchanged at 105,264 B). Replaced `/off-the-clock` with `/shop` (`app/shop/route.ts`, `shopBody()`), removed `app/off-the-clock/route.ts` and `public/peru-travel.webp`, redirected `/off-the-clock` and `/interests` (308) to `/shop` in `next.config.js`, and updated unit tests, Playwright E2E/budgets, `README.md`, and `VERIFICATION.md`. Verified desktop (1280×900) and mobile (390×844) screenshots; lint (0 warnings), tsc (0 errors), 76/76 unit, production build, and 45/45 E2E checks pass.
 - **Docs:** README.md, VERIFICATION.md.
+- **Bump:** minor
+- **Status:** shipped-pending-migration
+
+### [FEAT-1798759601] Build-time CSS minification and pre-rendered token burner markup
+- [x] **Priority:** med
+- **Area:** frontend, performance
+- **File(s):** scripts/minify-css.mjs, scripts/minify-css.test.ts, next.config.js, app/lib/pages.ts, app/projects/route.ts
+- **Why:** `public/retro.css` (10.7 KB) is inlined unminified into every HTML response (47–67% of static page HTML weight, leaving `/projects` within ~2 KB of its 52 KB cold-load budget), and `/projects` re-renders the static 90-day token burner SVG and table markup on every ISR revalidation.
+- **Approach:** Keep `public/retro.css` readable on disk, minify it deterministically at config load time in `next.config.js` via `scripts/minify-css.mjs` (preserving string literals, `@media`, `calc()`, and descendant pseudo-classes) before hashing `STYLE_HASH` for CSP `style-src`. Pre-render the build-time token burner HTML once at module load in `app/projects/route.ts` and pass it into `projectsBody()`.
+- **Library / dependency notes:** None; pure zero-dependency Node ESM helper.
+- **Acceptance criteria:**
+  - Every page inlines minified CSS matching its CSP `style-src` SHA-256 hash with zero CSP console errors and identical computed 1990s styles.
+  - All 6 HTML route bodies shrink measurably vs baseline, restoring headroom under `/projects` cold-load budget.
+  - Unit tests cover string preservation, comments, media queries, `calc()`, idempotency, and `</` safety.
+- **Test plan:** Unit tests in `scripts/minify-css.test.ts` and `app/lib/pages.test.ts`, plus Playwright site and cold-load budget verification.
+- **Out of scope:** Per-route CSS splitting (must keep one shared CSP across routes per `VERIFICATION.md`).
+- **Implementation:** Added `scripts/minify-css.mjs` and unit tests in `scripts/minify-css.test.ts`; wired build-time minification in `next.config.js` prior to `STYLE_HASH` computation (inlined CSS drops 10,649 B -> 9,242 B, -1,407 B / -13.2% per page; total 6-page HTML drops 146,949 B -> 138,913 B, -8,036 B). Pre-rendered `tokenBurner(stats)` once at module load in `app/projects/route.ts` and passed it to `projectsBody()`. Verified CSP hash parity, computed styles, and lowered cold-load budgets in Chromium E2E.
 - **Bump:** minor
 - **Status:** shipped-pending-migration
 

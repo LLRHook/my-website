@@ -11,6 +11,12 @@ for (const item of PAGES) {
     expect(response?.headers()["content-type"]).toContain("text/html");
     const policy = response?.headers()["content-security-policy"];
     expect(policy).toMatch(/script-src https?:\/\/[^/; ]+\/speculation-rules;/);
+    const cacheControl = response?.headers()["cache-control"] ?? "";
+    if (item.path === "/projects") {
+      expect(cacheControl).toMatch(/public, max-age=(?:300|60|30), stale-while-revalidate=/);
+    } else {
+      expect(cacheControl).toContain("public, max-age=300, stale-while-revalidate=86400");
+    }
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.locator("h1")).toBeVisible();
     await expect(page.locator("script")).toHaveCount(0);
@@ -35,6 +41,82 @@ test("public photos are cached and the retired game bundle is gone", async ({ re
   const photo = await request.get("/victor-profile.jpg");
   expect(photo.status()).toBe(200);
   expect(photo.headers()["cache-control"]).toContain("max-age=86400");
+  const avif = await request.get("/victor-profile-120.avif");
+  expect(avif.status()).toBe(200);
+  expect(avif.headers()["content-type"]).toContain("image/avif");
+  expect(avif.headers()["cache-control"]).toContain("max-age=86400");
+});
+
+// A WebKit build without the platform AVIF decoder must choose WebP.
+// Check actual codec support separately from the picture element's choice.
+async function portraitFormat(page: import("@playwright/test").Page) {
+  const avif = await page.evaluate(async () => {
+    const probe = new Image();
+    probe.src = "/victor-profile-120.avif";
+    try {
+      await probe.decode();
+      return probe.naturalWidth === 120;
+    } catch {
+      return false;
+    }
+  });
+  if (page.context().browser()?.browserType().name() === "chromium") expect(avif).toBe(true);
+  return avif ? "avif" : "webp";
+}
+
+test("home and about serve the optimized portrait at display size without layout shift", async ({ page }) => {
+  for (const path of ["/", "/about"]) {
+    const imageResponses: { url: string; contentType: string; cacheControl: string }[] = [];
+    const listener = (res: import("@playwright/test").Response) => {
+      if (res.url().includes("/victor-profile")) {
+        imageResponses.push({
+          url: new URL(res.url()).pathname,
+          contentType: res.headers()["content-type"] ?? "",
+          cacheControl: res.headers()["cache-control"] ?? "",
+        });
+      }
+    };
+    page.on("response", listener);
+    await page.goto(path, { waitUntil: "networkidle" });
+    page.off("response", listener);
+
+    const img = page.locator("img.portrait");
+    await expect(img).toBeVisible();
+    const metrics = await img.evaluate((el: HTMLImageElement) => ({
+      complete: el.complete,
+      currentSrc: new URL(el.currentSrc).pathname,
+      naturalWidth: el.naturalWidth,
+      width: el.getBoundingClientRect().width,
+      height: el.getBoundingClientRect().height,
+    }));
+    expect(metrics.complete).toBe(true);
+    const format = await portraitFormat(page);
+    expect(metrics.currentSrc).toBe(`/victor-profile-120.${format}`);
+    expect(metrics.naturalWidth).toBe(120);
+    expect(metrics.width).toBe(124); // 120px image + 2px border on each side
+    expect(metrics.height).toBe(124);
+    if (imageResponses.length > 0) {
+      expect(imageResponses[0].contentType).toContain(`image/${format}`);
+      expect(imageResponses[0].cacheControl).toContain("max-age=86400");
+    }
+  }
+});
+
+test("high-DPI viewports fetch the 2x optimized portrait", async ({ browser }) => {
+  const context = await browser.newContext({ deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  try {
+    const responsePromise = page.waitForResponse((res) => /\/victor-profile-240\.(avif|webp)$/.test(res.url()));
+    await page.goto("/", { waitUntil: "networkidle" });
+    const response = await responsePromise;
+    expect(response.status()).toBe(200);
+    const format = await portraitFormat(page);
+    expect(response.headers()["content-type"]).toContain(`image/${format}`);
+    const currentSrc = await page.locator("img.portrait").evaluate((el: HTMLImageElement) => new URL(el.currentSrc).pathname);
+    expect(currentSrc).toBe(`/victor-profile-240.${format}`);
+  } finally {
+    await context.close();
+  }
 });
 
 test("retired personal routes redirect to TCG Shop", async ({ page }) => {

@@ -39,10 +39,10 @@ export function page(options: { path: string; title: string; description: string
   const url = esc(SITE_URL + options.path);
   const title = esc(options.title);
   const description = esc(options.description);
-  const known = PAGES.some((item) => item.path === options.path);
-  const now = new Date();
   const currentIndex = PAGES.findIndex((item) => item.path === options.path);
-  const current = currentIndex >= 0 ? PAGES[currentIndex] : undefined;
+  const known = currentIndex >= 0;
+  const now = new Date();
+  const current = known ? PAGES[currentIndex] : undefined;
   const crumb = (position: number, name: string, href?: string) => `<li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">${href ? `<a itemprop="item" href="${esc(href)}"><span itemprop="name">${esc(name)}</span></a>` : `<span itemprop="name">${esc(name)}</span>`}<meta itemprop="position" content="${position}"></li>`;
   const breadcrumbs = current && current.path !== "/"
     ? `<nav class="crumbs" aria-label="Breadcrumb">You are here: <ol itemscope itemtype="https://schema.org/BreadcrumbList">${crumb(1, "Home", "/")}${crumb(2, current.label)}</ol></nav>`
@@ -85,11 +85,11 @@ export function page(options: { path: string; title: string; description: string
 </div></body></html>`;
 }
 
-export function htmlResponse(html: string, status = 200): Response {
-  return new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8" } });
+export function htmlResponse(html: string, status = 200, extraHeaders?: Record<string, string>): Response {
+  return new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8", ...extraHeaders } });
 }
 
-export function render(path: string, body: string, status = 200): Response {
+export function render(path: string, body: string, status = 200, extraHeaders?: Record<string, string>): Response {
   const item = PAGES.find((item) => item.path === path)!;
-  return htmlResponse(page({ path, title: item.title, description: item.description, body }), status);
+  return htmlResponse(page({ path, title: item.title, description: item.description, body }), status, extraHeaders);
 }

@@ -11,21 +11,23 @@
     "test:watch": "vitest",
     "test:e2e": "npx playwright test",
     "assets": "node scripts/render-assets.mjs",
+    "optimize-images": "node scripts/optimize-images.mjs",
     "token-stats": "node scripts/token-stats.mjs"
   },
   "dependencies": {
-    "next": "^16.4.2",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0",
-    "@types/node": "24.13.3",
-    "@types/react": "19.2.18",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^16.4.2",
+    "eslint-config-next": "^16.5.3",
+    "sharp": "0.35.6",
     "typescript": "6.0.3",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": "^24.15.0"

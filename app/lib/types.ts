@@ -9,7 +9,9 @@ export interface GitHubRepo {
   stargazers_count: number;
   fork: boolean;
   private: boolean;
-  pushed_at: string;
+  disabled?: boolean;
+  pushed_at: string | null;
+  updated_at?: string | null;
   created_at: string;
   topics: string[];
   owner: {

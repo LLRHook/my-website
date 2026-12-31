@@ -4,16 +4,16 @@ import { test, expect } from "@playwright/test";
 test.skip(({ browserName }) => browserName !== "chromium", "Chromium only");
 
 // Cold-load budgets against the local production server (`next start` sends HTML
-// uncompressed and static files gzipped; production brotli is smaller). Updated
-// 2026-11-24 for the 1990s sidebar shell, /shop replacing /off-the-clock, and
-// live GitHub repo growth on /projects; raise a budget only on purpose.
+// uncompressed and static files gzipped; production brotli is smaller). Lowered
+// 2026-12-31 after build-time CSS minification and AVIF/WebP portrait variants;
+// raise a budget only on purpose.
 const PAGE_BUDGETS: Record<string, { requests: number; bytes: number }> = {
-  "/": { requests: 3, bytes: 42_000 },
-  "/about": { requests: 3, bytes: 46_000 },
+  "/": { requests: 3, bytes: 30_000 },
+  "/about": { requests: 3, bytes: 34_000 },
   "/projects": { requests: 2, bytes: 52_000 },
-  "/resume": { requests: 2, bytes: 34_000 },
-  "/shop": { requests: 2, bytes: 32_000 },
-  "/contact": { requests: 2, bytes: 28_000 },
+  "/resume": { requests: 2, bytes: 30_000 },
+  "/shop": { requests: 2, bytes: 28_000 },
+  "/contact": { requests: 2, bytes: 24_000 },
 };
 
 for (const [path, budget] of Object.entries(PAGE_BUDGETS)) {
@@ -54,4 +54,18 @@ test("hovered links are prerendered, /projects included", async ({ page, request
   await expect(page).toHaveURL(/\/resume$/);
   expect(await page.evaluate(() => (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming & { deliveryType: string })
     .deliveryType)).toBe("navigational-prefetch");
+});
+
+test("revisiting a page within the cache window is served from browser HTTP cache", async ({ page }) => {
+  await page.goto("/contact", { waitUntil: "networkidle" });
+  await page.goto("/shop", { waitUntil: "networkidle" });
+
+  // Navigate back to /contact via goto (not reload, which forces revalidation).
+  await page.goto("/contact", { waitUntil: "networkidle" });
+  const nav = await page.evaluate(() => {
+    const entry = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
+    return { transferSize: entry.transferSize, encodedBodySize: entry.encodedBodySize };
+  });
+  expect(nav.encodedBodySize).toBeGreaterThan(0);
+  expect(nav.transferSize).toBe(0);
 });

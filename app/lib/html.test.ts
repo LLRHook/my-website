@@ -77,10 +77,13 @@ describe("HTML documents", () => {
     for (const item of PAGES) expect(item.description).not.toContain("Sterling");
     expect(PAGES.find((item) => item.path === "/resume")?.description).toContain("November 2026");
   });
-  it("returns the supplied status and HTML content type", async () => {
-    const response = render("/contact", "<h1>Contact</h1>", 202);
+  it("returns the supplied status, HTML content type, and optional extra headers", async () => {
+    const response = render("/contact", "<h1>Contact</h1>", 202, {
+      "cache-control": "public, max-age=300, stale-while-revalidate=86400",
+    });
     expect(response.status).toBe(202);
     expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(response.headers.get("cache-control")).toBe("public, max-age=300, stale-while-revalidate=86400");
     expect(await response.text()).toContain("<h1>Contact</h1>");
   });
 });

@@ -18,11 +18,31 @@ describe("page bodies", () => {
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
     expect(html).not.toContain("<img");
   });
-  it("filters missing descriptions and profile repos case-insensitively", () => {
-    const html = projectsBody([repo({ name: "hidden", description: null }), repo({ name: "OWNER" }), repo()]);
+  it("filters missing or whitespace-only descriptions, invalid htmlUrl, and profile repos case-insensitively", () => {
+    const html = projectsBody([
+      repo({ name: "hidden", description: null }),
+      repo({ id: 2, name: "blank", description: "   " }),
+      repo({ id: 3, name: "bad-url", htmlUrl: "javascript:alert(1)" }),
+      repo({ id: 4, name: "OWNER" }),
+      repo({ id: 5 }),
+    ]);
     expect(html).not.toContain(">hidden<");
+    expect(html).not.toContain(">blank<");
+    expect(html).not.toContain(">bad-url<");
     expect(html).not.toContain(">OWNER<");
     expect(html).toContain(">demo-project<");
+  });
+  it("renders a dash when pushedAt is empty and reuses pre-rendered burner HTML", () => {
+    const html = projectsBody([repo({ pushedAt: "" })], null, '<section id="cached-burner"></section>');
+    expect(html).toContain('<section id="cached-burner"></section>');
+    expect(html).toContain("<td>&mdash;</td></tr>");
+    expect(html).not.toContain("<time");
+  });
+  it("serves the portrait as AVIF and WebP with JPEG fallback in a picture element", () => {
+    for (const html of [homeBody(), aboutBody()]) {
+      expect(html).toContain('<picture><source type="image/avif" srcset="/victor-profile-120.avif 1x, /victor-profile-240.avif 2x"><source type="image/webp" srcset="/victor-profile-120.webp 1x, /victor-profile-240.webp 2x"><img class="portrait"');
+      expect(html).toContain('src="/victor-profile.jpg" width="120" height="120"');
+    }
   });
   it("sorts newest projects first", () => {
     const html = projectsBody([repo({ name: "older" }), repo({ name: "newer", pushedAt: "2026-10-01T00:00:00Z" })]);

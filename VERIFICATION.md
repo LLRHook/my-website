@@ -65,12 +65,12 @@ Nothing is skipped.
 
   | Page | Requests (max) | Bytes (max) | Notes |
   |---|---|---|---|
-  | / | 3 | 42,000 | 1990s sidebar shell + portrait |
-  | /about | 3 | 46,000 | Lowered from 75,000 after removing conference photo |
-  | /projects | 2 | 52,000 | Live GitHub repo table, 90-day token burner, 1990s sidebar shell |
-  | /resume | 2 | 34,000 | HTML resume + 1990s sidebar shell (hidden on print) |
-  | /shop | 2 | 32,000 | Replaces /off-the-clock (85,000 B); GoStopTCG storefronts & games table |
-  | /contact | 2 | 28,000 | Contact page + 1990s sidebar shell |
+  | / | 3 | 30,000 | Minified CSS + 1x/2x AVIF/WebP portrait (lowered from 42,000) |
+  | /about | 3 | 34,000 | Minified CSS + 1x/2x AVIF/WebP portrait (lowered from 46,000) |
+  | /projects | 2 | 52,000 | Live GitHub repo table, pre-rendered 90-day token burner, minified CSS |
+  | /resume | 2 | 30,000 | HTML resume + minified CSS (lowered from 34,000) |
+  | /shop | 2 | 28,000 | GoStopTCG storefronts & games table + minified CSS (lowered from 32,000) |
+  | /contact | 2 | 24,000 | Contact page + minified CSS (lowered from 28,000) |
 
   Raise a budget only deliberately,
   in the same change that explains why.
