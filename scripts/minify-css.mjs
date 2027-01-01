@@ -78,3 +78,32 @@ export function minifyCss(input) {
 
   return out;
 }
+
+/**
+ * Standalone @routes comments mark complete rule groups, never selectors.
+ * A star restores shared styling, also used for the 404. Preserve cascade order.
+ * @param {string} input
+ * @param {string[]} paths
+ * @returns {Record<string, string>}
+ */
+export function pageStyles(input, paths) {
+  const lines = new Map(["", ...paths].map(path => [path, []]));
+  let group = [...lines.keys()];
+  for (const line of input.split(/\r?\n/)) {
+    if (line.trimStart().startsWith("/* @routes")) {
+      const match = /^\/\* @routes (\*|\/[\w/-]*(?: \/[\w/-]*)*) \*\/$/.exec(line.trim());
+      if (!match) throw new Error(`Malformed CSS route marker: ${line}`);
+      group = match[1] === "*" ? [...lines.keys()] : match[1].split(" ");
+      for (const path of group) {
+        if (!lines.has(path)) throw new Error(`Unknown CSS route: ${path}`);
+      }
+    } else {
+      for (const path of group) lines.get(path).push(line);
+    }
+  }
+  return Object.fromEntries([...lines].map(([path, content]) => {
+    const css = minifyCss(content.join("\n").trim());
+    if (!css || css.includes("</")) throw new Error(`Invalid inline CSS for ${path || "404"}`);
+    return [path, css];
+  }));
+}

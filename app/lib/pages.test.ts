@@ -6,6 +6,21 @@ import type { RepoSummary } from "./types";
 const repo = (overrides: Partial<RepoSummary> = {}): RepoSummary => ({ id: 1, name: "demo-project", owner: "owner", description: "A project", htmlUrl: "https://github.com/owner/demo-project", homepage: null, language: "Go", stars: 3, pushedAt: "2026-01-01T00:00:00Z", ...overrides });
 
 describe("page bodies", () => {
+  it("offers all three examples even without repository data or a usage snapshot", () => {
+    expect(homeBody()).toContain('href="/projects#workbench"');
+    const empty = projectsBody([]);
+    expect(empty).toContain('class="notice"');
+    for (const html of [empty, projectsBody([repo()], stats())]) {
+      expect(html.match(/<article>/g)).toHaveLength(3);
+      expect(html.match(/<summary tabindex="0">/g)).toHaveLength(6);
+      expect(html).toContain('id="workbench" tabindex="-1"');
+      for (const name of ["sre-observability-lab", "image-to-pdf-converter", "quizme"]) {
+        expect(html.split(`<details name="${name}">`)).toHaveLength(3);
+        expect(html).toContain(`href="https://github.com/LLRHook/${name}"`);
+      }
+      expect(html).not.toMatch(/<script|<form| onclick=| style=/);
+    }
+  });
   it("renders the presented list as a table with no game markup", () => {
     const html = projectsBody([repo({ name: "my-website", owner: "LLRHook", homepage: "javascript:bad" }), repo({ id: 2, name: 'quote"&', description: "<tag>" })]);
     expect(html).toContain(">This home page</a>");
@@ -182,8 +197,8 @@ describe("token burner", () => {
     expect(html).toContain('<rect class="claude" x="0" y="0" width="70.97" height="10">');
     expect(html).toContain('<rect class="codex" x="70.97" y="0" width="29.03" height="10">');
     // The busiest day is full height; zero days draw nothing but stay in the table.
-    expect(html).toContain('<rect x="276" y="0" width="3" height="120"><title>Sep 24, 2026: 595M tokens, $413</title></rect>');
-    expect(html.match(/<rect x=/g)).toHaveLength(45);
+    expect(html).toContain('<path d="M276 0h3V120h-3Z"><title>Sep 24, 2026: 595M tokens, $413</title></path>');
+    expect(html.match(/<path d=/g)).toHaveLength(45);
     expect(html.match(/<tr><td><time/g)).toHaveLength(90);
     expect(html).toContain('aria-label="Daily tokens from Jul 17, 2026 to Oct 14, 2026; the busiest day was Sep 24, 2026 with 595M tokens."');
   });
@@ -191,6 +206,21 @@ describe("token burner", () => {
     const html = tokenBurner(stats());
     expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
     expect(html).not.toContain("<b>x</b>");
+  });
+  it("keeps every active day selectable and fits 90 full bars and rows in the panel budget", () => {
+    const sample = stats();
+    const [first, ...rest] = sample.daily;
+    first.tokens = 2;
+    for (const day of rest) day.tokens = 12_345_678;
+    const html = tokenBurner(sample);
+    expect(html.match(/<path d=/g)).toHaveLength(90);
+    expect(html).toContain('<path d="M0 119h3V120h-3Z"><title>Jul 17, 2026: 2 tokens, $0.01</title>');
+    expect(html).toContain('<path d="M356 0h3V120h-3Z"><title>Oct 14, 2026: 12.3M tokens, $0.01</title>');
+    expect(Buffer.byteLength(html)).toBeLessThan(18_000);
+    for (const day of sample.daily) day.tokens = 0;
+    const empty = tokenBurner(sample);
+    expect(empty).not.toMatch(/<path |NaN|Infinity/);
+    expect(empty.match(/<tr><td><time/g)).toHaveLength(90);
   });
   it("makes the daily table a named keyboard scroll target", () => {
     expect(tokenBurner(stats())).toMatch(/<div class="table-wrap" role="region" aria-labelledby="daily-caption" tabindex="0"><nav [^>]+>.*?<\/nav><table class="projects"><caption id="daily-caption">Tokens per day<\/caption>/);
@@ -226,7 +256,7 @@ describe("token burner", () => {
       "Dec 3–31, 2023 · 58 tokens · ", "Jan 1–31, 2024 · 0 tokens · ",
       "Feb 1–29, 2024 · 58 tokens · ", "Mar 1, 2024 · 2 tokens · ",
     ]);
-    expect(html).toContain("<time>2024-02-29</time></td><td>2</td><td>$0.00</td>");
+    expect(html).toContain("<time>2024-02-29</time><td>2<td>$0.00");
     expect(html.match(/href="#months"/g)).toHaveLength(4);
   });
   it("omits the panel without a valid snapshot and keeps the table", () => {

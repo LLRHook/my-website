@@ -151,6 +151,28 @@ the end of their section, sorted by id on read.
 - **Bump:** patch
 - **Status:** fixed-pending-migration
 
+### [BUG-1798794037] Cold-load check counts the browser tab icon as a new page resource
+- [x] **Severity:** med
+- **Area:** performance, tests, docs
+- **File(s):** e2e/performance.spec.ts, VERIFICATION.md, README.md
+- **Observation:** Full Chromium requests /favicon.svg after navigation. All six cold-load checks report one extra request on that channel. The headless shell omits it. The test comment also assumes uncompressed local HTML, but the current server enables compression.
+- **Expected:** Both browser variants enforce the same page limits. Count all transferred bytes, limit the browser to one tab icon, and fail if another resource loads.
+- **Repro / Notes:** Run the six cold-load checks with Playwright Chromium, then repeat with channel set to chromium. The only extra request in the fixture is the tab icon.
+- **Fix:** Count at most one browser icon separately from page requests, keep its bytes inside the full transfer limit and describe the encoded body size. All six cold loads passed in both Chromium variants.
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+
+### [BUG-1798794340] Case variants of page links lost the 404 stylesheet in the route CSS trial
+- [x] **Severity:** med
+- **Area:** frontend, tests
+- **File(s):** app/[...slug]/route.ts, app/lib/html.ts, next.config.js, e2e/site.spec.ts
+- **Observation:** The first per-route style build returned 404 HTML for /Projects and /SHOP. Next matched the page headers without regard to case, so those responses authorized the normal page's CSS instead of the shared error style.
+- **Expected:** Both unknown and differently capitalized URLs show a styled 404 with only its own stylesheet hash.
+- **Repro / Notes:** Compare the inline style hash on /Projects, /SHOP and /nope with the content security policy in their response headers.
+- **Fix:** Select the 404 stylesheet with the same case-insensitive path that Next uses to choose page headers. Keep 404 metadata and status unchanged. Both browser projects verified the inline hash on /Projects, /SHOP and /nope.
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+
 ## Migrated to changelog
 
 Entries below have been ticked off and copied as a one-liner into `CHANGELOG.md`.

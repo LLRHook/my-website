@@ -1,6 +1,12 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { PAGES } from "../app/lib/html";
 import { SITE_URL } from "../app/lib/constants";
+
+async function expectPageStyle(page: Page, policy?: string) {
+  const hash = await page.locator("head style").evaluate(async (element) => btoa(String.fromCharCode(
+    ...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(element.textContent!))))));
+  expect(policy).toContain(`style-src 'sha256-${hash}'`);
+}
 
 for (const item of PAGES) {
   test(`${item.label}: HTML, navigation, CSP and narrow layout`, async ({ page }) => {
@@ -23,9 +29,7 @@ for (const item of PAGES) {
     // The stylesheet is inlined and allowed by its CSP hash: no CSS request, styles applied.
     await expect(page.locator('link[rel="stylesheet"]')).toHaveCount(0);
     await expect(page.locator("head style")).toHaveCount(1);
-    const hash = await page.locator("head style").evaluate(async (element) => btoa(String.fromCharCode(
-      ...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(element.textContent!))))));
-    expect(policy).toContain(`style-src 'sha256-${hash}'`);
+    await expectPageStyle(page, policy);
     expect(await page.locator(".site-name").evaluate((element) => getComputedStyle(element).textAlign)).toBe("center");
     expect(stylesheets).toEqual([]);
     await expect(page.locator('nav[aria-label="Site"] [aria-current="page"]')).toHaveText(item.label);
@@ -126,10 +130,17 @@ test("retired personal routes redirect to TCG Shop", async ({ page }) => {
   }
 });
 test("unknown routes return a readable 404", async ({ page }) => {
-  expect((await page.goto("/nope"))?.status()).toBe(404);
+  const response = await page.goto("/nope");
+  expect(response?.status()).toBe(404);
+  await expectPageStyle(page, response?.headers()["content-security-policy"]);
   await expect(page.getByRole("link", { name: "Back to the home page" })).toHaveAttribute("href", "/");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
   await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+  for (const path of ["/Projects", "/SHOP"]) {
+    const mixed = await page.goto(path);
+    expect(mixed?.status()).toBe(404);
+    await expectPageStyle(page, mixed?.headers()["content-security-policy"]);
+  }
 });
 test("resume PDF remains available", async ({ request }) => {
   expect((await request.get("/Victor_Ivanov_Resume.pdf")).status()).toBe(200);
@@ -209,12 +220,49 @@ test("projects shows the token burner panel without inline styles", async ({ pag
   await expect(panel.locator(".burner-chart svg[role=img]")).toHaveAttribute("aria-label", /^Daily tokens from /);
   await expect(page.locator("[style]")).toHaveCount(0);
   // Bars take their colour from the stylesheet, so the hashed style-src applied.
-  expect(await panel.locator(".burner-chart rect").first().evaluate((element) => getComputedStyle(element).fill)).toBe("rgb(0, 255, 0)");
+  expect(await panel.locator(".burner-chart path").first().evaluate((element) => getComputedStyle(element).fill)).toBe("rgb(0, 255, 0)");
   await panel.getByText("Daily numbers as a table").click();
-  await expect(panel.locator("details tbody tr:has(td)")).toHaveCount(90);
+  const rows = panel.locator("details tbody tr:has(td)");
+  await expect(rows).toHaveCount(90);
+  expect(await rows.evaluateAll(elements => elements.every(row =>
+    row.children.length === 3 && row.querySelector("td:first-child time") &&
+    row.children[1].textContent && row.children[2].textContent?.startsWith("$"),
+  ))).toBe(true);
+  const bars = panel.locator(".burner-chart path");
+  expect(await bars.evaluateAll(elements => elements.every(bar => {
+    const { x, y, width, height } = (bar as SVGPathElement).getBBox();
+    return !!bar.querySelector("title")?.textContent && x >= 0 && x + width <= 360 &&
+      width === 3 && y >= 0 && height >= 1 && Math.abs(y + height - 120) < 0.001;
+  }))).toBe(true);
   await page.setViewportSize({ width: 320, height: 700 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   expect(await panel.locator(".burner-chart svg").evaluate((element) => element.getBoundingClientRect().width)).toBeLessThanOrEqual(320);
+});
+
+test("try both outcomes in each project by keyboard at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/");
+  await page.getByRole("link", { name: "Try three projects" }).press("Enter");
+  await expect(page).toHaveURL(/\/projects#workbench$/);
+  await expect(page.locator("#workbench")).toBeFocused();
+  const cards = page.locator(".bench article");
+  await expect(cards).toHaveCount(3);
+  const results = [["both read", "67 buyers"], ["7.5 × 3.75", "10 × 5"], ["45 possible", "Both mistakes"]];
+  for (const [index, answers] of results.entries()) {
+    const card = cards.nth(index);
+    for (const [choice, answer] of answers.entries()) {
+      await page.keyboard.press("Tab");
+      await expect(card.locator("summary").nth(choice)).toBeFocused();
+      await page.keyboard.press("Enter");
+      const result = card.locator("details[open] p");
+      await expect(result).toBeVisible();
+      await expect(result).toContainText(answer);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    }
+    await page.keyboard.press("Tab");
+    await expect(card.getByRole("link")).toBeFocused();
+  }
+  await expect(page.locator(".bench details[open]")).toHaveCount(3);
 });
 
 test("work links lead to history and the public repository list on a phone", async ({ page }) => {

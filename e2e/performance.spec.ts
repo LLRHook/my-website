@@ -3,8 +3,8 @@ import { test, expect } from "@playwright/test";
 // Chromium only: Preload events and request sizes need CDP and Blink.
 test.skip(({ browserName }) => browserName !== "chromium", "Chromium only");
 
-// Cold-load budgets against the local production server (`next start` sends HTML
-// uncompressed and static files gzipped; production brotli is smaller). Lowered
+// Cold-load budgets against the local production server (headers plus
+// the encoded response body, including any tab icon). Lowered
 // 2026-12-31 after build-time CSS minification and AVIF/WebP portrait variants;
 // raise a budget only on purpose.
 const PAGE_BUDGETS: Record<string, { requests: number; bytes: number }> = {
@@ -26,8 +26,55 @@ for (const [path, budget] of Object.entries(PAGE_BUDGETS)) {
     await page.goto(path, { waitUntil: "networkidle" });
     const rows = await Promise.all(transfers.map(async ({ url, bytes }) => ({ url, bytes: await bytes })));
     const total = rows.reduce((sum, row) => sum + row.bytes, 0);
-    expect(rows.length, JSON.stringify(rows)).toBeLessThanOrEqual(budget.requests);
+    // Full Chromium requests a tab icon. The headless shell doesn't.
+    // Keep the original page count and combined byte limit on both.
+    const icons = rows.filter(row => /^\/favicon\.(svg|ico)$/.test(row.url));
+    expect(icons.length, JSON.stringify(rows)).toBeLessThanOrEqual(1);
+    expect(rows.length - icons.length, JSON.stringify(rows)).toBeLessThanOrEqual(budget.requests);
     expect(total, JSON.stringify(rows)).toBeLessThanOrEqual(budget.bytes);
+  });
+}
+
+// Each page gets an independent browser context and an empty cache. CDP's
+// per-rule command replaces the deprecated emulateNetworkConditions.
+const SLOW_BUDGETS: Record<string, { paint: number; load: number }> = {
+  "/": { paint: 1_400, load: 2_200 },
+  "/about": { paint: 1_400, load: 2_200 },
+  "/projects": { paint: 1_600, load: 1_900 },
+  "/resume": { paint: 1_300, load: 1_500 },
+  "/shop": { paint: 1_300, load: 1_500 },
+  "/contact": { paint: 1_300, load: 1_500 },
+};
+
+for (const [path, budget] of Object.entries(SLOW_BUDGETS)) {
+  test(`${path} is readable on a slow connection`, async ({ page }, testInfo) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Network.enable");
+    await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+    await cdp.send("Network.emulateNetworkConditionsByRule", {
+      matchedNetworkConditions: [{
+        urlPattern: "", latency: 400, downloadThroughput: 50_000, uploadThroughput: 20_000,
+      }],
+    });
+    const response = await page.goto(path, { waitUntil: "load" });
+    expect(response?.status()).toBe(200);
+    await expect(page.locator("main h1")).toBeVisible();
+    // Paint timing can be delivered a frame after load on these small pages.
+    await page.waitForFunction(() => performance.getEntriesByName("first-contentful-paint").length > 0);
+    const timing = await page.evaluate(() => {
+      const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
+      const paint = performance.getEntriesByName("first-contentful-paint")[0].startTime;
+      return { paint, load: nav.loadEventEnd, firstByte: nav.responseStart, bytes: nav.transferSize };
+    });
+    const description = JSON.stringify(timing);
+    testInfo.annotations.push({ type: "slow-connection-ms", description });
+    // A cached or unthrottled response would give a misleading pass.
+    expect(timing.bytes, description).toBeGreaterThan(0);
+    expect(timing.firstByte, description).toBeGreaterThanOrEqual(350);
+    expect(timing.paint, description).toBeGreaterThan(0);
+    expect(timing.load, description).toBeGreaterThan(0);
+    expect(timing.paint, description).toBeLessThan(budget.paint);
+    expect(timing.load, description).toBeLessThan(budget.load);
   });
 }
 

@@ -20,7 +20,7 @@ export function homeBody(): string {
     `2022 to October 2026: built and led multi-tenant certification SaaS platforms at Paradigm Testing.`,
   ];
   return `<h1>Welcome to Victor Ivanov's Home Page!</h1>${portrait}${paragraph("Hi, I'm Victor, a Senior Full-Stack Engineer in Virginia. I build certification software, web products, developer tools, and Rust utilities across the stack.")}
-<div class="construction"><p><b>This page is always under construction.</b></p></div><h2>What's New</h2><ul>${updates.map((item) => `<li>${item}</li>`).join("")}</ul><h2>Start here</h2><ul>${PAGES.slice(1).map((item, index) => `<li><a href="${esc(item.path)}">${esc(item.label)}</a>: ${esc(lines[index])}</li>`).join("")}</ul>
+<div class="construction"><p><b>This page is always under construction.</b></p></div><p><a tabindex="0" href="/projects#workbench">Try three projects</a> &middot; Sell a ticket, print a panorama or revisit a quiz.</p><h2>What's New</h2><ul>${updates.map((item) => `<li>${item}</li>`).join("")}</ul><h2>Start here</h2><ul>${PAGES.slice(1).map((item, index) => `<li><a href="${esc(item.path)}">${esc(item.label)}</a>: ${esc(lines[index])}</li>`).join("")}</ul>
 <div itemscope itemtype="https://schema.org/WebSite"><meta itemprop="name" content="${esc(SITE_NAME)}"><link itemprop="url" href="${esc(SITE_URL)}/"></div>${personMicrodata()}`;
 }
 
@@ -140,7 +140,8 @@ function dailyTable(daily: TokenStats["daily"]): string {
     const range = first === last ? first : `${first}–${last}`;
     const total = days.reduce((sum, day) => sum + day.tokens, 0);
     links.push(`<a tabindex="0" href="#usage-${key}">${name} ${year}</a>`);
-    const rows = days.map(day => `<tr><td><time>${day.date}</time></td><td>${formatTokens(day.tokens)}</td><td>${formatUsd(day.costUsd)}</td></tr>`).join("");
+    // Adjacent cells and rows have optional closing tags in text/html.
+    const rows = days.map(day => `<tr><td><time>${day.date}</time><td>${formatTokens(day.tokens)}<td>${formatUsd(day.costUsd)}`).join("");
     groups.push(`<tbody><tr><th colspan="3" scope="rowgroup" id="usage-${key}" tabindex="-1">${name} ${range}, ${year} · ${formatTokens(total)} tokens · <a tabindex="0" href="#months">Months</a></th></tr>${rows}</tbody>`);
   }
   return `<details><summary>Daily numbers as a table</summary><div class="table-wrap" role="region" aria-labelledby="daily-caption" tabindex="0">`
@@ -151,16 +152,20 @@ function dailyTable(daily: TokenStats["daily"]): string {
 function dailyChart(stats: TokenStats): string {
   const peak = stats.daily.reduce((best, day) => (day.tokens > best.tokens ? day : best), stats.daily[0]);
   const step = CHART_WIDTH / stats.daily.length;
-  const rects = stats.daily.map((day, index) => {
+  const width = Number((step * 0.75).toFixed(2));
+  const bars = stats.daily.map((day, index) => {
     if (!day.tokens) return "";
     const height = Math.max(1, Number(((day.tokens / peak.tokens) * CHART_HEIGHT).toFixed(1)));
-    return `<rect x="${Number((index * step).toFixed(1))}" y="${Number((CHART_HEIGHT - height).toFixed(1))}" width="${Number((step * 0.75).toFixed(2))}" height="${height}"><title>${esc(`${formatDay(day.date)}: ${formatTokens(day.tokens)} tokens, ${formatUsd(day.costUsd)}`)}</title></rect>`;
+    const x = Number((index * step).toFixed(1));
+    const top = Number((CHART_HEIGHT - height).toFixed(1));
+    const title = `${formatDay(day.date)}: ${formatTokens(day.tokens)} tokens, ${formatUsd(day.costUsd)}`;
+    return `<path d="M${x} ${top}h${width}V${CHART_HEIGHT}h-${width}Z"><title>${esc(title)}</title></path>`;
   }).join("");
   const first = stats.daily[0].date;
   const summary = peak.tokens
     ? `Daily tokens from ${formatDay(first)} to ${formatDay(stats.asOf)}; the busiest day was ${formatDay(peak.date)} with ${formatTokens(peak.tokens)} tokens.`
     : `No tokens from ${formatDay(first)} to ${formatDay(stats.asOf)}.`;
-  return `<h3 id="activity" tabindex="-1">Last ${stats.daily.length} days</h3><figure class="burner-chart"><svg viewBox="0 0 ${CHART_WIDTH} ${CHART_HEIGHT}" width="${CHART_WIDTH}" height="${CHART_HEIGHT}" preserveAspectRatio="none" role="img" aria-label="${esc(summary)}">${rects}</svg>`
+  return `<h3 id="activity" tabindex="-1">Last ${stats.daily.length} days</h3><figure class="burner-chart"><svg viewBox="0 0 ${CHART_WIDTH} ${CHART_HEIGHT}" width="${CHART_WIDTH}" height="${CHART_HEIGHT}" preserveAspectRatio="none" role="img" aria-label="${esc(summary)}">${bars}</svg>`
     + `<figcaption><span>${formatDay(first)}</span> <span>${formatDay(stats.asOf)}</span></figcaption></figure><p>${esc(summary)}</p>`
     + dailyTable(stats.daily);
 }
@@ -183,6 +188,38 @@ export function tokenBurner(stats: TokenStats | null): string {
     + `<h3>By model</h3><ul class="burner-models">${models}</ul>${dailyChart(stats)}</section>`;
 }
 
+// Small, self-contained examples stay usable even if the repository fetch fails.
+const workbench = [
+  {
+    name: "SRE Lab", repo: "sre-observability-lab",
+    question: "96 buyers arrive for 29 seats. How do you sell the last ticket just once?",
+    choices: [
+      ["Read, then reserve", "Two buyers can both read “1 left” before either writes. Both could get a ticket."],
+      ["Reserve in one update", "Subtract one only if a seat remains. The database can confirm 29 sales and turn away 67 buyers."],
+    ],
+  },
+  {
+    name: "Image to PDF", repo: "image-to-pdf-converter",
+    question: "Fit a 2:1 panorama on US Letter with half-inch margins. Which prints larger?",
+    choices: [
+      ["Portrait", "7.5 × 3.75 inches. The short side of the page limits the photo’s width."],
+      ["Landscape", "10 × 5 inches. Rotating the page gives the same photo a third more width without cropping."],
+    ],
+  },
+  {
+    name: "QuizMe", repo: "quizme",
+    question: "You scored 8/10 and have time for two more questions. What do you review?",
+    choices: [
+      ["All questions", "A fresh pair might skip both mistakes. Only one of the 45 possible pairs contains both."],
+      ["Missed questions", "Both mistakes come back. Try each again before reading its explanation."],
+    ],
+  },
+].map(({ name, repo, question, choices }) =>
+  `<article><h3>${esc(name)}</h3><p>${esc(question)}</p>`
+  + choices.map(([choice, answer]) => `<details name="${repo}"><summary tabindex="0">${esc(choice)}</summary><p>${esc(answer)}</p></details>`).join("")
+  + `<a href="https://github.com/LLRHook/${repo}" tabindex="0" ${external}>${esc(name)} source</a></article>`,
+).join("");
+
 export function projectsBody(repos: RepoSummary[], stats: TokenStats | null = null, preRenderedBurner?: string): string {
   const projects = repos
     .filter((repo) => repo.name.toLowerCase() !== repo.owner.toLowerCase() && /^https?:\/\//i.test(repo.htmlUrl))
@@ -196,10 +233,12 @@ export function projectsBody(repos: RepoSummary[], stats: TokenStats | null = nu
     return `<tr><td><a tabindex="0" href="${esc(repo.htmlUrl)}" ${external}>${esc(repo.name)}</a>${demo}</td><td>${esc(repo.description!.trim())}</td><td>${repo.language ? esc(repo.language) : "&mdash;"}</td><td>${esc(String(repo.stars))}</td><td>${updatedCell}</td></tr>`;
   }).join("");
   const burnerHtml = preRenderedBurner ?? tokenBurner(stats);
-  const jumps = burnerHtml
-    ? `<nav class="jumps" aria-label="On this page"><a tabindex="0" href="#repositories">Repositories${projects.length ? ` (${projects.length})` : ""}</a><a tabindex="0" href="#burner">Token burner</a><a tabindex="0" href="#activity">Daily activity</a></nav>`
+  const links = burnerHtml
+    ? '<a tabindex="0" href="#burner">Token burner</a><a tabindex="0" href="#activity">Daily activity</a>'
     : "";
-  return `<h1>Projects</h1><p>Products, developer tools, and the engineering behind them.</p>${jumps}${burnerHtml}<h2 id="repositories" tabindex="-1">Repositories</h2><p>This list comes straight from my GitHub and refreshes every hour.</p>${projects.length ? `<div class="table-wrap" role="region" aria-labelledby="repositories-caption" tabindex="0"><table class="projects"><caption id="repositories-caption">Public repositories</caption><thead><tr><th scope="col">Project</th><th scope="col">What it is</th><th scope="col">Language</th><th scope="col">Stars</th><th scope="col">Updated</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="notice">The project list did not load. See all my work on <a tabindex="0" href="${esc(GITHUB_HREF)}" ${external}>GitHub</a>.</p>`}<p>More on <a href="${esc(GITHUB_HREF)}" ${external}>github.com/LLRHook</a>.</p>`;
+  const count = projects.length ? ` (${projects.length})` : "";
+  const jumps = `<nav class="jumps" aria-label="On this page"><a tabindex="0" href="#workbench">Try examples</a><a tabindex="0" href="#repositories">Repositories${count}</a>${links}</nav>`;
+  return `<h1>Projects</h1>${jumps}<section aria-labelledby="workbench"><h2 id="workbench" tabindex="-1">Try three projects</h2><p>Pick an answer to see what happens. Try the other one to compare.</p><div class="bench">${workbench}</div></section>${burnerHtml}<h2 id="repositories" tabindex="-1">Repositories</h2><p>This list comes straight from my GitHub and refreshes every hour.</p>${projects.length ? `<div class="table-wrap" role="region" aria-labelledby="repositories-caption" tabindex="0"><table class="projects"><caption id="repositories-caption">Public repositories</caption><thead><tr><th scope="col">Project</th><th scope="col">What it is</th><th scope="col">Language</th><th scope="col">Stars</th><th scope="col">Updated</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="notice">The project list did not load. See all my work on <a tabindex="0" href="${esc(GITHUB_HREF)}" ${external}>GitHub</a>.</p>`}<p>More on <a href="${esc(GITHUB_HREF)}" ${external}>github.com/LLRHook</a>.</p>`;
 }
 
 export function shopBody(): string {

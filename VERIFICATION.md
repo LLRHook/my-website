@@ -36,9 +36,9 @@ overwritten in place after each green run.
 |---|---|---|---|
 | Lint | ESLint 9 | zero warnings | `npm run lint` |
 | Types | TypeScript | zero errors | `npx tsc --noEmit` (local only; CI type-checks in `next build`) |
-| Unit | Vitest | 96 tests, 6 files | `npm test` |
+| Unit | Vitest | 101 tests, 6 files | `npm test` |
 | Build | Next.js | succeeds | `SITE_ORIGIN=http://localhost:3000 npm run build` |
-| E2E | Playwright | 54 listed: 54 run, 0 skip | `CI=1 npm run test:e2e` |
+| E2E | Playwright | 62 listed: 62 run, 0 skip | `CI=1 npm run test:e2e` |
 
 Playwright projects: `chromium` runs every spec; `webkit-mobile` runs the site spec.
 Nothing is skipped.
@@ -51,7 +51,7 @@ Nothing is skipped.
   marks only the current page with `aria-current`.
 - Public images, icons and the PDF are cached a day with a week of
   stale-while-revalidate in production.
-- Inline stylesheet (FEAT-1791849859): every page inlines `public/retro.css` in
+- Inline stylesheet (FEAT-1791849859): every page inlines its subset of `public/retro.css` in
   one `<style>` element, requests no stylesheet, and its CSP `style-src` is the
   SHA-256 hash of that text, with no CSP console errors.
 - Instant navigation (FEAT-1791849858): every page carries `Speculation-Rules:
@@ -61,7 +61,9 @@ Nothing is skipped.
   refuses to activate prerenders while DevTools is attached).
 - Performance budget (FEAT-1791849860): `e2e/performance.spec.ts` fails CI
   when a cold load exceeds its budget against the local production server
-  (`next start`: HTML uncompressed, static files gzip; headers included):
+  with response headers and the encoded response body. The request counts
+  below cover the page and its resources. Full Chromium may also fetch one tab
+  icon, which counts toward the same byte limit. The headless shell skips the icon.
 
   | Page | Requests (max) | Bytes (max) | Notes |
   |---|---|---|---|
@@ -72,8 +74,36 @@ Nothing is skipped.
   | /shop | 2 | 28,000 | GoStopTCG storefronts & games table + minified CSS (lowered from 32,000) |
   | /contact | 2 | 24,000 | Contact page + minified CSS (lowered from 28,000) |
 
-  Raise a budget only deliberately,
-  in the same change that explains why.
+  Explain any increase in the same change as the new limit.
+- Slow connection (FEAT-1791988187). Chromium opens a fresh context per path.
+  The CDP `Network.emulateNetworkConditionsByRule` rule covers all requests
+  with 400 ms latency, 50,000 bytes/s down and 20,000 bytes/s up. It replaces
+  the deprecated network command. Each test requires a visible `main h1`,
+  a real transfer, and a first byte at or after 350 ms to catch a missing throttle.
+  The timing annotation records FCP and load event end in milliseconds from
+  navigation start. The limits allow for CI noise and the two portrait downloads.
+
+  | Page | FCP under (ms) | Load under (ms) | Observed FCP / load maxima (ms) |
+  |---|---:|---:|---:|
+  | / | 1,400 | 2,200 | 556 / 969 |
+  | /about | 1,400 | 2,200 | 548 / 942 |
+  | /projects | 1,600 | 1,900 | 600 / 611 |
+  | /resume | 1,300 | 1,500 | 536 / 574 |
+  | /shop | 1,300 | 1,500 | 536 / 523 |
+  | /contact | 1,300 | 1,500 | 556 / 539 |
+
+  Maxima are rounded up across two headless runs and one full Chromium run
+  on local production fixtures, using 32 fictional repositories, 90 days of
+  synthetic usage and placeholder media. Use `npx playwright test -g 'slow connection'`
+  for a focused repeat. A temporary zero FCP limit in a scratch copy failed at
+  616 ms on /projects. The restored six-test run took 6.9 seconds.
+- Workbench (FEAT-1798794004). At 320 px, follow the Home link, open both
+  answers in all three projects with Tab and Enter, then tab to each source.
+  Choices close only their own sibling. The daily table still has three cells per
+  date, and each nonzero bar retains its title.
+- Per-route CSS (FEAT-1798794187). Every page and the 404, including
+  /Projects and /SHOP, authorize the exact inline style. Check all six routes in
+  print and on a phone after changing the shared and page-specific groups.
 - Token burner (FEAT-1791988183): /projects shows the panel above the repository
   table with four stat tiles, two tool rows, model bars, a 90-day SVG chart with an
   `aria-label` summary and 90 daily rows grouped by month in a `<details>` table. No element has a `style`

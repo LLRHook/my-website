@@ -31,27 +31,56 @@ h3 { font-size: 18px; margin: 16px 0 4px; }
 .portrait { float: right; margin: 0 0 8px 12px; border: 2px solid #000; }
 img { max-width: 100%; height: auto; } figure { margin: 16px 0; } figure img { border: 2px solid #000; }
 figcaption { font-style: italic; font-size: 14px; }
+
+/* @routes / */
 .construction { clear: both; margin: 16px 0; padding: 8px 12px; text-align: center; background: #ffffcc; border: 6px solid; border-image: repeating-linear-gradient(45deg, #000 0 10px, #ffcc00 10px 20px) 6; }
 .new { color: #f00; font-weight: bold; font-family: Arial, Helvetica, sans-serif; font-size: 13px; animation: blink 1s steps(1, end) infinite; }
 @keyframes blink { 50% { visibility: hidden; } }
+
+/* @routes /about */
 blockquote { margin: 16px 24px; padding: 8px 12px; background: #ffffe0; border: 1px dashed #808080; font-style: italic; }
+
+/* @routes /projects /shop */
 .table-wrap { overflow-x: auto; }
+
+/* @routes /about /projects */
 .jumps { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 4px; line-height: 1.75; }
 .jumps a { font-weight: bold; }
+
+/* @routes /projects */
+.bench { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr)); gap: 10px; }
+.bench article { display: flex; flex-direction: column; background: #eee; border: 2px outset #eee; padding: 8px; }
+.bench h3 { margin: 0; padding: 3px 6px; color: white; background: #000080; }
+.bench summary { cursor: pointer; padding: 9px 4px; color: #000080; font-weight: bold; }
+.bench details[open] { background: white; box-shadow: inset 0 0 0 1px navy; }
+.bench details p { margin: 0; padding: 4px 8px 9px; }
+.bench a { align-self: start; margin-top: auto; padding-top: 10px; }
+
+/* @routes * */
 main :target { scroll-margin-top: 8px; }
+
+/* @routes /projects */
 table.projects th[scope="rowgroup"] { background: #ffffcc; color: #000080; }
 .burner :is(th, nav):focus { outline: 2px dotted #000; outline-offset: -2px; }
+
+/* @routes /projects /shop */
 table.projects { border-collapse: collapse; width: 100%; border: 2px outset #dfdfdf; }
 table.projects caption { text-align: left; font-weight: bold; padding: 4px 0; }
 table.projects th { background: #000080; color: #fff; text-align: left; }
 table.projects th, table.projects td { border: 1px inset #c0c0c0; padding: 4px 6px; vertical-align: top; }
 table.projects time { white-space: nowrap; }
 table.projects tbody tr:nth-child(even) { background: #eeeeee; }
+
+/* @routes /projects */
 .notice { background: #ffffcc; border: 1px solid #808000; padding: 6px 10px; }
+
+/* @routes /about */
 dl.history dt { font-weight: bold; margin-top: 12px; color: #000080; }
 dl.history dd { margin: 2px 0 0 24px; }
 dl.history ul { margin: 4px 0 0; padding-left: 18px; }
 dl.history li { margin: 2px 0; }
+
+/* @routes /shop */
 .tcg-shop { margin: 18px 0 10px; padding: 12px 14px; background: #f4f1e6; border: 3px ridge #808000; }
 .tcg-shop h2 { margin: 0 0 8px; padding: 4px 8px; background: #000080; color: #ff0; border: 2px inset #dfdfdf; font: bold 18px/1.2 "Courier New", Courier, monospace; }
 .tcg-shop p { margin: 6px 0 10px; }
@@ -61,6 +90,8 @@ dl.history li { margin: 2px 0; }
 .tcg-tcgplayer { border-left: 6px solid #0b57d0; } .tcg-cardtrader { border-left: 6px solid #800000; }
 .tcg-name { display: block; font: bold 15px/1.2 Verdana, Geneva, sans-serif; color: #000080; text-decoration: underline; }
 .tcg-meta { display: block; margin-top: 4px; font-size: 13px; color: #222; }
+
+/* @routes * */
 .big { font-size: 24px; margin: 0 0 8px; }
 nav.crumbs { text-align: left; font-weight: normal; font-size: 14px; margin: 0 0 10px; } .crumbs ol, .crumbs li { display: inline; margin: 0; padding: 0; } .crumbs li + li::before { content: " \00bb  "; }
 footer { text-align: center; font-size: 14px; }
@@ -71,6 +102,8 @@ footer { text-align: center; font-size: 14px; }
 .badge b { font-size: 10px; } .badge-any { background: #000; color: #0f0; }
 .badge-nojs { background: #ffcc00; color: #000; } .badge-next { background: #fff; color: #000; }
 .updated { font-style: italic; color: #595959; }
+
+/* @routes /projects */
 .burner-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 12px 0; }
 .burner-stats div { background: #c0c0c0; border: 2px outset #dfdfdf; padding: 6px 8px; }
 .burner-stats dt { font: bold 12px/1.2 Verdana, Geneva, sans-serif; text-transform: uppercase; }
@@ -82,10 +115,14 @@ footer { text-align: center; font-size: 14px; }
 .burner-tools .key { display: inline-block; width: 10px; height: 10px; margin-right: 6px; background: #000080; border: 1px solid #000; } .burner-tools .key.codex { background: #800000; }
 .burner-models .value { float: right; font-family: "Courier New", Courier, monospace; }
 .burner-chart { margin: 8px 0 0; } .burner-chart svg { display: block; width: 100%; height: 120px; background: #000; border: 2px inset #dfdfdf; }
-.burner-chart rect { fill: #0f0; } .burner-chart figcaption { display: flex; justify-content: space-between; font-style: normal; font-size: 13px; }
+.burner-chart path { fill: #0f0; } .burner-chart figcaption { display: flex; justify-content: space-between; font-style: normal; font-size: 13px; }
 .burner details { margin: 8px 0; } .burner summary { cursor: pointer; color: #0000ee; text-decoration: underline; }
+
+/* @routes * */
 @media (max-width: 680px) { body { padding: 0; } .page { border-width: 0; box-shadow: none; padding: 10px 12px; } .site-name { font-size: 24px; } .portrait { width: 80px; height: 80px; } .layout { grid-template-columns: minmax(0, 1fr); gap: 10px; } .side-nav { display: flex; flex-wrap: wrap; gap: 4px; } .side-nav li { margin: 0; } .side-links { display: flex; flex-wrap: wrap; gap: 4px 10px; } .side-status { display: none; } }
 @media (prefers-reduced-motion: reduce) { .marquee span { display: block; animation: none; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; text-align: center; } .new { animation: none; } }
+
+/* @routes /resume */
 .pdf-link { margin: 0 0 12px; }
 .sheet { box-sizing: border-box; max-width: 816px; margin: 0 auto; padding: 28px 34px 20px; background: #fff; color: #000; border: 1px solid #808080; box-shadow: 4px 4px 0 #808080; font: 14px/1.253 Arial, "Helvetica Neue", Helvetica, sans-serif; }
 .sheet a, .sheet a:visited { color: inherit; }
@@ -104,4 +141,6 @@ footer { text-align: center; font-size: 14px; }
 .sheet .proj a { font-weight: bold; }
 .sheet .edu { line-height: 1.358; }
 @media (max-width: 680px) { .sheet { padding: 16px 12px 12px; font-size: 13.5px; box-shadow: none; } .sheet .name { font-size: 1.8em; } }
+
+/* @routes * */
 @media print { html { background: #fff; background-image: none; } body { padding: 0; } .page { max-width: none; border: 0; box-shadow: none; padding: 0; } .layout { display: block; } .sidebar, .webring, header, footer, hr, .marquee, nav, .buttons, .skip, .pdf-link, main.resume h1 { display: none; } @page { size: letter; margin: 0; } main.resume .sheet { max-width: none; width: 8.5in; margin: 0; padding: 30.9pt 46pt 0 44.8pt; border: 0; box-shadow: none; font-size: 9.5pt; } main.resume .sheet h3 { margin: 7pt 0 4.5pt; border-bottom-width: 1pt; } main.resume .sheet li { margin-bottom: 2.4pt; } main.resume .sheet .skill { margin-bottom: 2pt; } }

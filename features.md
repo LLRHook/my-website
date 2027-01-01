@@ -131,7 +131,7 @@ the end of their section, sorted by id on read.
 - **Status:** shipped-pending-migration
 
 ### [FEAT-1791988187] Slow-network load budget test
-- [ ] **Priority:** med
+- [x] **Priority:** med
 - **Area:** tests, performance
 - **File(s):** e2e/performance.spec.ts, VERIFICATION.md
 - **Why:** Owner wants the site to load quickly on poor connections; nothing tests that today, so it could regress silently.
@@ -143,8 +143,9 @@ the end of their section, sorted by id on read.
   - The budgets are documented.
 - **Test plan:** The test itself, run twice for stability; a temporary low budget confirms it fails.
 - **Out of scope:** WebKit network emulation; real-device testing.
+- **Implementation:** Each cold page has a fresh CDP rule via Network.emulateNetworkConditionsByRule. The check records first byte, FCP and load time and rejects cached or unthrottled results. Two runs of the Chromium headless shell and a full Chromium run stayed within budget. A temporary 0 ms Projects FCP limit failed at 616 ms. The restored six tests passed in 6.9 s.
 - **Bump:** minor
-- **Status:** open
+- **Status:** shipped-pending-migration
 
 ### [FEAT-1791991424] Regression test for the clearance wording on the About page and resume
 - [ ] **Priority:** low
@@ -273,6 +274,40 @@ the end of their section, sorted by id on read.
 - **Test plan:** Synthetic unit cases for month boundaries, leap day, zero days, missing stats and totals. Exercise phone keyboard navigation, fragment focus, overflow and request budgets with Playwright.
 - **Out of scope:** New routes, live data, changes to the snapshot, personal claims or publishing.
 - **Implementation:** Added focusable history, repository and daily activity headings with in-page links. The existing disclosure now groups all 90 dates by calendar month, with links in both directions, actual date ranges and subtotals. ISO date text in `<time>` keeps the table compact. Offline fixture checks passed in Chromium and WebKit, including a fresh month link at 320 px.
+- **Bump:** minor
+- **Status:** shipped-pending-migration
+
+### [FEAT-1798794004] Three worked examples on a lighter Projects page
+- [x] **Priority:** high
+- **Area:** frontend, accessibility, performance
+- **File(s):** app/lib/pages.ts, app/lib/pages.test.ts, public/retro.css, e2e/site.spec.ts, VERIFICATION.md
+- **Why:** A long repository list makes it hard to see what any tool does. Someone visiting on a slow phone should be able to try an example before deciding whether to read code, even if GitHub is down.
+- **Approach:** Link from Home to a Projects workbench. Give visitors a small choice in each of three public projects and a keyboard-accessible way to see the result, reasoning and source. Pay for the examples by compacting daily chart geometry and repeated table markup while retaining per-day titles, the named chart and every dated row.
+- **Library / dependency notes:** Native HTML disclosures and SVG work with the existing policy. No new packages.
+- **Acceptance criteria:**
+  - Three examples work with an empty repository list, with no usage panel and with both present.
+  - Every answer and source is reachable by keyboard and fits a 320 px screen.
+  - A 90-day Projects fixture gets smaller with the examples included. No extra page requests.
+- **Test plan:** Unit cases for the examples, dates, chart bounds and size. Real Chromium and WebKit interactions, table shape checks, production build comparison and the existing cold-load suite.
+- **Out of scope:** Live sales or model calls, visitor uploads, client scripts, changes to project ranking or an additional route.
+- **Implementation:** Home links to six choices across ticket reservations, print layout and quiz review. Native disclosures keep other examples open independently. Compact SVG paths retain titles and the daily table uses optional HTML end tags. The 90-day fixture fell from 18,159 to 14,867 bytes with the same 90 rows. Both browser projects reached every answer and source at 320 px.
+- **Bump:** minor
+- **Status:** shipped-pending-migration
+
+### [FEAT-1798794187] Inline only the CSS each route uses
+- [x] **Priority:** med
+- **Area:** performance, frontend
+- **File(s):** public/retro.css, next.config.js, scripts/minify-css.mjs, scripts/minify-css.test.ts, app/lib/html.ts, e2e/site.spec.ts, README.md, VERIFICATION.md
+- **Why:** Adding one project exercise stylesheet also grows Contact, the résumé and every other page. Nearly two thirds of the Contact HTML is styles for the site as a whole.
+- **Approach:** Label page-specific rule groups in the existing stylesheet. Select and minify complete rules in source order at build time, keep common rules for errors, and hash the exact single inline style for each path. Preserve the existing script, image, speculative navigation and caching policies.
+- **Library / dependency notes:** Reuse the build-time minifier and Next headers. No runtime CSS library or extra request.
+- **Acceptance criteria:**
+  - All six HTML bodies are smaller on the same build fixtures than before the exercise changes.
+  - Every page and an unknown route apply one hash-authorized stylesheet with no external styles or CSP errors.
+  - Print, mobile and desktop layout stay the same. A misspelled route marker fails the build.
+- **Test plan:** Unit checks for ordering, invalid markers and CRLF. Browser check each route, compare layouts to the unsplit build, check the narrow workbench and rerun cold transfers.
+- **Out of scope:** Moving to CSS-in-JS, widening policy sources or modifying public paths.
+- **Implementation:** Shared rules and page groups in retro.css are selected at build time. Every page still sends one style with a matching policy. The six HTML fixtures total 113,657 bytes, down from 138,009 before this batch. The split preserved layout and computed styles across 60 comparisons in Chromium, Firefox and WebKit.
 - **Bump:** minor
 - **Status:** shipped-pending-migration
 
