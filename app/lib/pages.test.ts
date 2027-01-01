@@ -193,12 +193,48 @@ describe("token burner", () => {
     expect(html).not.toContain("<b>x</b>");
   });
   it("makes the daily table a named keyboard scroll target", () => {
-    expect(tokenBurner(stats())).toContain('<div class="table-wrap" role="region" aria-labelledby="daily-caption" tabindex="0"><table class="projects"><caption id="daily-caption">Tokens per day</caption>');
+    expect(tokenBurner(stats())).toMatch(/<div class="table-wrap" role="region" aria-labelledby="daily-caption" tabindex="0"><nav [^>]+>.*?<\/nav><table class="projects"><caption id="daily-caption">Tokens per day<\/caption>/);
+  });
+  it("links to the filtered work list and activity with the pre-rendered panel", () => {
+    const snapshot = stats();
+    const html = projectsBody([repo(), repo({ name: "owner" }), repo({ description: null })], snapshot, tokenBurner(snapshot));
+    expect(aboutBody()).toContain('href="/projects#repositories"');
+    expect(html).toContain('href="#repositories">Repositories (1)</a>');
+    for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) {
+      expect(html.split(`id="${id}" tabindex="-1"`)).toHaveLength(2);
+    }
+    const empty = projectsBody([], snapshot);
+    expect(empty).toContain('href="#repositories">Repositories</a>');
+    expect(empty).toContain('id="repositories"');
+    expect(empty).toContain('class="notice"');
+    expect(empty).toContain('href="#activity"');
+  });
+  it("groups every ISO day once across New Year and leap day, including partial and idle months", () => {
+    const snapshot = stats();
+    snapshot.daily = Array.from({ length: 90 }, (_, i) => {
+      const date = new Date(Date.UTC(2023, 11, 3 + i)).toISOString().slice(0, 10);
+      return { date, tokens: date.startsWith("2024-01") ? 0 : 2, costUsd: 0 };
+    });
+    snapshot.asOf = "2024-03-01";
+    const html = tokenBurner(snapshot);
+    expect([...html.matchAll(/<time>(.*?)<\/time>/g)].map(match => match[1])).toEqual(snapshot.daily.map(day => day.date));
+    const months = ["2023-12", "2024-01", "2024-02", "2024-03"];
+    expect([...html.matchAll(/href="#usage-([^"]+)"/g)].map(match => match[1])).toEqual(months);
+    const groups = [...html.matchAll(/<tbody><tr><th colspan="3" scope="rowgroup" id="usage-([^"]+)" tabindex="-1">([^<]+)/g)];
+    expect(groups.map(match => match[1])).toEqual(months);
+    expect(groups.map(match => match[2])).toEqual([
+      "Dec 3–31, 2023 · 58 tokens · ", "Jan 1–31, 2024 · 0 tokens · ",
+      "Feb 1–29, 2024 · 58 tokens · ", "Mar 1, 2024 · 2 tokens · ",
+    ]);
+    expect(html).toContain("<time>2024-02-29</time></td><td>2</td><td>$0.00</td>");
+    expect(html.match(/href="#months"/g)).toHaveLength(4);
   });
   it("omits the panel without a valid snapshot and keeps the table", () => {
     expect(tokenBurner(null)).toBe("");
     const html = projectsBody([repo()]);
     expect(html).not.toContain("Token burner");
+    expect(html).not.toMatch(/href="#(activity|burner|months|usage-)/);
+    expect(html).toContain('id="repositories"');
     expect(html).toContain('class="projects"');
   });
 });

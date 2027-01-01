@@ -140,6 +140,17 @@ the end of their section, sorted by id on read.
 - **Fix:** Added per-item schema validation (`normalizeRepo`), nullable `pushed_at` fallback (`updated_at` -> `created_at` -> `""`), disabled-repo filtering, bounded pagination (`MAX_PAGES = 10`), cross-page ID deduplication with repeating-page early exit, single-flight coalescing, conditional `If-None-Match`/`304 Not Modified` revalidation, fresh TTL + 24h last-known-good stale fallback (`fetchRepoListWithStatus`), and status-aware `Cache-Control` in `app/projects/route.ts` (`max-age=30` on degraded empty, `max-age=60` on stale fallback). Hardened `projectsBody()` for blank descriptions, non-HTTP(S) `htmlUrl`, and empty `pushedAt`. Verified with synthetic Vitest suites in `app/lib/github.test.ts`, `app/lib/pages.test.ts`, and `app/projects/route.test.ts`.
 - **Status:** fixed-pending-migration
 
+### [BUG-1798769073] WebKit skips repository links during keyboard navigation
+- [x] **Severity:** med
+- **Area:** frontend, accessibility, tests
+- **File(s):** app/lib/pages.ts, e2e/site.spec.ts
+- **Observation:** In Windows Playwright WebKit at 320 px, Tab from the public repository scroll region skips all its native links. The same default skips the new month index and return links.
+- **Expected:** Keyboard users can reach the jump links and tab from the repository list to the first project or reach the fallback link.
+- **Repro / Notes:** Use a fictional project list and press Tab from the named region. The browser moves focus to the document. Explicit zero tab indices keep these links in document order under this WebKit setting.
+- **Fix:** Set `tabindex="0"` on work and usage navigation links, repository and demo links, and the empty-state link. Tested keyboard focus into the repository list, through the month index and back at 320 px in Chromium and WebKit.
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+
 ## Migrated to changelog
 
 Entries below have been ticked off and copied as a one-liner into `CHANGELOG.md`.

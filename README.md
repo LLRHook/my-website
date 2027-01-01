@@ -154,8 +154,12 @@ names, session ids, prompts or tool names, and is rewritten only when it changes
 token burner panel above the repository table: four stat tiles, the Claude Code /
 Codex split, per-model bars and a 90-day chart. Bars and the chart are inline SVG
 sized by attributes (the CSP allows no inline styles), each bar has a `<title>`,
-and a `<details>` table lists every day as text. An invalid snapshot omits the
-panel. Run `npm run token-stats` and commit `data/token-stats.json` to refresh it.
+and a `<details>` table lists every day as text. Open **Daily numbers as a table**
+to jump by month. Each group shows the date range inside the 90-day window
+and its token subtotal. A link like `/projects#usage-YYYY-MM` works while that
+month is in the window. Use `/projects#activity` for the rolling chart or
+`/projects#repositories` for the work list. An invalid snapshot omits the
+panel and its jump links. Run `npm run token-stats` and commit `data/token-stats.json` to refresh it.
 The public site reads this committed file; it does not read local agent logs.
 Export and publication automation is tracked in
 [features.md](features.md#open).

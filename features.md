@@ -259,6 +259,23 @@ the end of their section, sorted by id on read.
 - **Bump:** minor
 - **Status:** shipped-pending-migration
 
+### [FEAT-1798768766] Jump to repositories and browse daily usage by calendar month
+- [x] **Priority:** med
+- **Area:** frontend, accessibility, performance
+- **File(s):** app/lib/pages.ts, public/retro.css, app/lib/pages.test.ts, e2e/site.spec.ts, README.md, VERIFICATION.md
+- **Why:** The public work list sits below a long usage panel. Finding one month in the 90-day table requires scanning up to 90 rows.
+- **Approach:** Link directly to the work list from About and Projects. Add a chart anchor and a month index inside the daily disclosure. Group consecutive days by year and month, showing the covered dates and token subtotal for each group.
+- **Library / dependency notes:** Native HTML fragments, table headers and CSS. No client scripting or new dependencies.
+- **Acceptance criteria:**
+  - Keyboard users can jump to the repository list, activity chart, month groups and back at 320 px.
+  - Keep every day once, including zero days. Label partial months with the actual range, and omit usage links when the panel is absent.
+  - Preserve the named scroll regions, existing anchors, CSP and page budgets.
+- **Test plan:** Synthetic unit cases for month boundaries, leap day, zero days, missing stats and totals. Exercise phone keyboard navigation, fragment focus, overflow and request budgets with Playwright.
+- **Out of scope:** New routes, live data, changes to the snapshot, personal claims or publishing.
+- **Implementation:** Added focusable history, repository and daily activity headings with in-page links. The existing disclosure now groups all 90 dates by calendar month, with links in both directions, actual date ranges and subtotals. ISO date text in `<time>` keeps the table compact. Offline fixture checks passed in Chromium and WebKit, including a fresh month link at 320 px.
+- **Bump:** minor
+- **Status:** shipped-pending-migration
+
 ## Shipped
 
 ### [FEAT-1781507205] Restore prominent interactive star/aurora background

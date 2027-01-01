@@ -211,10 +211,75 @@ test("projects shows the token burner panel without inline styles", async ({ pag
   // Bars take their colour from the stylesheet, so the hashed style-src applied.
   expect(await panel.locator(".burner-chart rect").first().evaluate((element) => getComputedStyle(element).fill)).toBe("rgb(0, 255, 0)");
   await panel.getByText("Daily numbers as a table").click();
-  await expect(panel.locator("details tbody tr")).toHaveCount(90);
+  await expect(panel.locator("details tbody tr:has(td)")).toHaveCount(90);
   await page.setViewportSize({ width: 320, height: 700 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   expect(await panel.locator(".burner-chart svg").evaluate((element) => element.getBoundingClientRect().width)).toBeLessThanOrEqual(320);
+});
+
+test("work links lead to history and the public repository list on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/about");
+  const work = page.getByRole("navigation", { name: "Work", exact: true });
+  await work.getByRole("link", { name: "Work and project history" }).press("Enter");
+  await expect(page.locator("#history")).toBeFocused();
+  await work.getByRole("link", { name: "Public repositories" }).press("Enter");
+  await expect(page).toHaveURL(/\/projects#repositories$/);
+  const heading = page.getByRole("heading", { name: "Repositories", exact: true });
+  await expect(heading).toBeInViewport();
+  const repos = page.getByRole("region", { name: "Public repositories" });
+  const count = await repos.locator("tbody tr").count();
+  const jump = page.getByRole("navigation", { name: "On this page" }).getByRole("link", { name: count ? `Repositories (${count})` : "Repositories" });
+  await jump.press("Enter");
+  await expect(heading).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(count ? repos : page.locator(".notice a")).toBeFocused();
+  if (count) {
+    await page.keyboard.press("Tab");
+    await expect(repos.getByRole("link").first()).toBeFocused();
+  }
+});
+
+test("keyboard users can jump to a month and back at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/projects");
+  await page.getByRole("link", { name: "Daily activity" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Last 90 days" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".burner summary")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  const region = page.getByRole("region", { name: "Tokens per day" });
+  await expect(region).toBeFocused();
+  const index = region.getByRole("navigation", { name: "Jump to month" });
+  const links = index.getByRole("link");
+  const groups = region.locator("tbody");
+  const count = await groups.count();
+  expect(count).toBeGreaterThanOrEqual(3);
+  await expect(links).toHaveCount(count);
+  for (let i = 0; i < count; i++) await page.keyboard.press("Tab");
+  await expect(links.last()).toBeFocused();
+  const group = groups.last();
+  const month = (await group.locator("time").first().innerText()).slice(0, 7);
+  await expect(links.last()).toHaveAttribute("href", `#usage-${month}`);
+  await page.keyboard.press("Enter");
+  const target = group.locator('th[scope="rowgroup"]');
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport();
+  await expect(group.locator("time").first()).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(group.getByRole("link", { name: "Months" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(index).toBeFocused();
+  await expect(index).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(links.first()).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  // A shared month fragment must also work on a fresh, initially closed table.
+  await page.goto("about:blank");
+  await page.goto(`/projects#usage-${month}`);
+  await expect(target).toBeInViewport();
+  await expect(target).toBeFocused();
 });
 
 test("the daily table can be reached and scrolled with the keyboard", async ({ page }) => {

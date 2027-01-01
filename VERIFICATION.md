@@ -36,9 +36,9 @@ overwritten in place after each green run.
 |---|---|---|---|
 | Lint | ESLint 9 | zero warnings | `npm run lint` |
 | Types | TypeScript | zero errors | `npx tsc --noEmit` (local only; CI type-checks in `next build`) |
-| Unit | Vitest | 64 tests, 4 files | `npm test` |
+| Unit | Vitest | 96 tests, 6 files | `npm test` |
 | Build | Next.js | succeeds | `SITE_ORIGIN=http://localhost:3000 npm run build` |
-| E2E | Playwright | 41 listed: 41 run, 0 skip | `CI=1 npm run test:e2e` |
+| E2E | Playwright | 54 listed: 54 run, 0 skip | `CI=1 npm run test:e2e` |
 
 Playwright projects: `chromium` runs every spec; `webkit-mobile` runs the site spec.
 Nothing is skipped.
@@ -76,10 +76,16 @@ Nothing is skipped.
   in the same change that explains why.
 - Token burner (FEAT-1791988183): /projects shows the panel above the repository
   table with four stat tiles, two tool rows, model bars, a 90-day SVG chart with an
-  `aria-label` summary and a 90-row `<details>` table; no element has a `style`
+  `aria-label` summary and 90 daily rows grouped by month in a `<details>` table. No element has a `style`
   attribute, bar colours come from the stylesheet, and the page has no horizontal
   overflow at 320 px. `parseTokenStats` accepts the committed
   `data/token-stats.json`, and an invalid snapshot omits the panel.
+- Work and activity navigation (FEAT-1798768766): at 320 px use the keyboard to
+  reach `/about#history`, `/projects#repositories` and the first project or empty
+  notice. From `#activity`, open the daily table, tab to a month, jump to its
+  date range and subtotal, then return to the month index. A fresh visit to
+  `#usage-YYYY-MM` for an included month opens the disclosure and focuses the
+  matching group. At 240 px the named daily region still scrolls with arrow keys.
 - Projects use hourly GitHub listing and show a table or a usable empty notice
   without `GITHUB_TOKEN`. Descriptions are escaped, profile and undescribed repos
   are filtered, rows sort newest first, and demo links use HTTP(S).

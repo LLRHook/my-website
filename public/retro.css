@@ -36,6 +36,11 @@ figcaption { font-style: italic; font-size: 14px; }
 @keyframes blink { 50% { visibility: hidden; } }
 blockquote { margin: 16px 24px; padding: 8px 12px; background: #ffffe0; border: 1px dashed #808080; font-style: italic; }
 .table-wrap { overflow-x: auto; }
+.jumps { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 4px; line-height: 1.75; }
+.jumps a { font-weight: bold; }
+main :target { scroll-margin-top: 8px; }
+table.projects th[scope="rowgroup"] { background: #ffffcc; color: #000080; }
+.burner :is(th, nav):focus { outline: 2px dotted #000; outline-offset: -2px; }
 table.projects { border-collapse: collapse; width: 100%; border: 2px outset #dfdfdf; }
 table.projects caption { text-align: left; font-weight: bold; padding: 4px 0; }
 table.projects th { background: #000080; color: #fff; text-align: left; }
