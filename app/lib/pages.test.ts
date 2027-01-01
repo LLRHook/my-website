@@ -12,6 +12,7 @@ describe("page bodies", () => {
     expect(empty).toContain('class="notice"');
     for (const html of [empty, projectsBody([repo()], stats())]) {
       expect(html).not.toMatch(/workbench|Try examples|<article>/);
+      expect(html).toContain("<h1>Projects</h1><p>Products, developer tools, and the engineering behind them.</p>");
       expect(html).toContain('<h2 id="repositories" tabindex="-1">Repositories</h2>');
       expect(html).not.toMatch(/<script|<form| onclick=| style=/);
     }
