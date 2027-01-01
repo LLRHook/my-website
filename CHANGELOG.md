@@ -16,6 +16,12 @@ under each release/date heading.
 
 - 2026-10-14 V&V pass on a local production build (`npm ci`, `SITE_ORIGIN=http://localhost:3000 npm run build`, `next start`) in a clean worktree, SHA ff1ce0f: lint zero warnings, tsc zero errors, 64 Vitest (4 files), Playwright 41 listed (41 passed, 0 skipped; site and performance specs rerun without retries, no flips); batch none (v1.0.0 release commit: changelog, trackers and version only); stack fresh, data none (stateless); gui pass. Counts unchanged since 1344f04.
 
+- 2026-12-31 offline automated checks on d48ea8e plus FEAT-1798768766 and BUG-1798769073, before commit. Node 24.15.0, cached offline install, lint zero warnings, tsc zero errors, 96 Vitest tests in 6 files, local production build with two workers. Playwright passed all 54 checks (31 Chromium, 23 WebKit, no retries or skips). The isolated build used 32 fictional repositories, 90 synthetic days and placeholder media. Release verification against real assets and deployment remains pending.
+
+- 2027-01-01 local production fixtures on 69b4996 plus FEAT-1791988187, FEAT-1798794004, FEAT-1798794187, BUG-1798794037 and BUG-1798794340, before commit. Node 24.15.0, installed lockfile dependencies, lint and types clean, 101 Vitest tests in 6 files, production build with two workers. Playwright passed all 62 tests (38 Chromium and 24 WebKit, no retries or skips). Full Chromium passed all 14 performance tests. The build used 32 fictional repositories, 90 synthetic days and placeholder media. Live assets, real devices and deployment remain unverified.
+
+- 2027-01-01 local production fixtures on c771395 plus FEAT-1798795011, before commit. Node 24.15.0, installed lockfile dependencies, lint and types clean, 109 Vitest tests in 6 files, production build with two workers. Playwright passed all 62 checks (38 Chromium and 24 WebKit, 0 retries or skips). Eight synthetic export cases preserved every token total. The current model case also priced previously unknown usage. No live logs, snapshot publication or deployment.
+
 ### Added
 
 ### Changed

@@ -8,7 +8,7 @@ const external = 'target="_blank" rel="noopener noreferrer"';
 const profile = 'target="_blank" rel="me noopener noreferrer"';
 const paragraph = (text: string) => `<p>${esc(text)}</p>`;
 const extLink = (label: string, href: string) => `<a href="${esc(href)}" ${external}>${esc(label)}</a>`;
-const portrait = '<img class="portrait" decoding="async" fetchpriority="high" src="/victor-profile.jpg" width="120" height="120" alt="Victor\'s illustrated GitHub profile portrait">';
+const portrait = '<picture><source type="image/avif" srcset="/victor-profile-120.avif 1x, /victor-profile-240.avif 2x"><source type="image/webp" srcset="/victor-profile-120.webp 1x, /victor-profile-240.webp 2x"><img class="portrait" decoding="async" fetchpriority="high" src="/victor-profile.jpg" width="120" height="120" alt="Victor\'s illustrated GitHub profile portrait"></picture>';
 
 export function homeBody(): string {
   const lines = ["who I am, what I work on, and my work and project history", "everything public on my GitHub, updated hourly", "experience, projects and education (PDF too)", "GoStopTCG singles on TCGplayer and CardTrader", "email, GitHub and LinkedIn"];
@@ -77,10 +77,11 @@ export function aboutBody(): string {
   const history = WORK_HISTORY.map(([period, items]) => `<dt>${esc(period)}</dt><dd><ul>${items.map((item) => `<li>${item}</li>`).join("")}</ul></dd>`).join("");
   return `<h1>About Me</h1>${portrait}${paragraph("Hi, I'm Victor. A Senior Full-Stack Engineer with a habit of building useful things.")}
 ${paragraph("Based in Virginia · Active DoD Secret clearance")}
+<nav class="jumps" aria-label="Work"><a tabindex="0" href="#history">Work and project history</a><a tabindex="0" href="/projects#repositories">Public repositories</a></nav>
 ${paragraph("Professionally, I work as a Software Developer at SCCI in Virginia. Previously, I spent over four years at Paradigm Testing building and leading multi-tenant certification software, APIs, and real-time exam workflows.")}
 ${paragraph("Most days, I work with Java, Spring Boot, React, TypeScript, and PostgreSQL. Outside of work, I build products and developer tools in Go, Rust, Python, and TypeScript, with a focus on agentic development workflows.")}
 ${paragraph("I earned a B.S. in Computer Science at UMBC (2019 to May 2024) and I am pursuing an online M.S. in Computer Science (Artificial Intelligence track) at Georgia Tech.")}
-<blockquote>Build fast. Always test.<br><small>A good test suite is part of the work.</small></blockquote><section aria-labelledby="history"><h2 id="history">Work and project history</h2><dl class="history">${history}</dl></section><p><a href="/projects">See what I'm building &raquo;</a></p>
+<blockquote>Build fast. Always test.<br><small>A good test suite is part of the work.</small></blockquote><section aria-labelledby="history"><h2 id="history" tabindex="-1">Work and project history</h2><dl class="history">${history}</dl></section><p><a tabindex="0" href="/projects#repositories">See what I'm building &raquo;</a></p>
 <div itemscope itemtype="https://schema.org/ProfilePage">${personMicrodata('itemprop="mainEntity"')}</div>`;
 }
 
@@ -123,22 +124,50 @@ const bar = (segments: { share: number; className: string; title: string }[]) =>
 const CHART_WIDTH = 360;
 const CHART_HEIGHT = 120;
 
+// Explicit tabindex="0" keeps the jump and repository links in normal tab order
+// in WebKit even when its default keyboard settings skip plain anchors.
+function dailyTable(daily: TokenStats["daily"]): string {
+  // The validator guarantees consecutive ISO days. Group only the part of each
+  // calendar month in this window, without shifting dates into local time.
+  const months = Map.groupBy(daily, day => day.date.slice(0, 7));
+  const links: string[] = [];
+  const groups: string[] = [];
+  for (const [key, days] of months) {
+    const [year, month] = key.split("-");
+    const name = MONTHS[Number(month) - 1];
+    const first = Number(days[0].date.slice(-2));
+    const last = Number(days[days.length - 1].date.slice(-2));
+    const range = first === last ? first : `${first}–${last}`;
+    const total = days.reduce((sum, day) => sum + day.tokens, 0);
+    links.push(`<a tabindex="0" href="#usage-${key}">${name} ${year}</a>`);
+    // Adjacent cells and rows have optional closing tags in text/html.
+    const rows = days.map(day => `<tr><td><time>${day.date}</time><td>${formatTokens(day.tokens)}<td>${formatUsd(day.costUsd)}`).join("");
+    groups.push(`<tbody><tr><th colspan="3" scope="rowgroup" id="usage-${key}" tabindex="-1">${name} ${range}, ${year} · ${formatTokens(total)} tokens · <a tabindex="0" href="#months">Months</a></th></tr>${rows}</tbody>`);
+  }
+  return `<details><summary>Daily numbers as a table</summary><div class="table-wrap" role="region" aria-labelledby="daily-caption" tabindex="0">`
+    + `<nav class="jumps" id="months" tabindex="-1" aria-label="Jump to month">${links.join("")}</nav>`
+    + `<table class="projects"><caption id="daily-caption">Tokens per day</caption><thead><tr><th scope="col">Day</th><th scope="col">Tokens</th><th scope="col">API-equivalent cost</th></tr></thead>${groups.join("")}</table></div></details>`;
+}
+
 function dailyChart(stats: TokenStats): string {
   const peak = stats.daily.reduce((best, day) => (day.tokens > best.tokens ? day : best), stats.daily[0]);
   const step = CHART_WIDTH / stats.daily.length;
-  const rects = stats.daily.map((day, index) => {
+  const width = Number((step * 0.75).toFixed(2));
+  const bars = stats.daily.map((day, index) => {
     if (!day.tokens) return "";
     const height = Math.max(1, Number(((day.tokens / peak.tokens) * CHART_HEIGHT).toFixed(1)));
-    return `<rect x="${Number((index * step).toFixed(1))}" y="${Number((CHART_HEIGHT - height).toFixed(1))}" width="${Number((step * 0.75).toFixed(2))}" height="${height}"><title>${esc(`${formatDay(day.date)}: ${formatTokens(day.tokens)} tokens, ${formatUsd(day.costUsd)}`)}</title></rect>`;
+    const x = Number((index * step).toFixed(1));
+    const top = Number((CHART_HEIGHT - height).toFixed(1));
+    const title = `${formatDay(day.date)}: ${formatTokens(day.tokens)} tokens, ${formatUsd(day.costUsd)}`;
+    return `<path d="M${x} ${top}h${width}V${CHART_HEIGHT}h-${width}Z"><title>${esc(title)}</title></path>`;
   }).join("");
   const first = stats.daily[0].date;
   const summary = peak.tokens
     ? `Daily tokens from ${formatDay(first)} to ${formatDay(stats.asOf)}; the busiest day was ${formatDay(peak.date)} with ${formatTokens(peak.tokens)} tokens.`
     : `No tokens from ${formatDay(first)} to ${formatDay(stats.asOf)}.`;
-  const rows = stats.daily.map((day) => `<tr><td><time datetime="${day.date}">${formatDay(day.date)}</time></td><td>${formatTokens(day.tokens)}</td><td>${formatUsd(day.costUsd)}</td></tr>`).join("");
-  return `<h3>Last ${stats.daily.length} days</h3><figure class="burner-chart"><svg viewBox="0 0 ${CHART_WIDTH} ${CHART_HEIGHT}" width="${CHART_WIDTH}" height="${CHART_HEIGHT}" preserveAspectRatio="none" role="img" aria-label="${esc(summary)}">${rects}</svg>`
+  return `<h3 id="activity" tabindex="-1">Last ${stats.daily.length} days</h3><figure class="burner-chart"><svg viewBox="0 0 ${CHART_WIDTH} ${CHART_HEIGHT}" width="${CHART_WIDTH}" height="${CHART_HEIGHT}" preserveAspectRatio="none" role="img" aria-label="${esc(summary)}">${bars}</svg>`
     + `<figcaption><span>${formatDay(first)}</span> <span>${formatDay(stats.asOf)}</span></figcaption></figure><p>${esc(summary)}</p>`
-    + `<details><summary>Daily numbers as a table</summary><div class="table-wrap" role="region" aria-labelledby="daily-caption" tabindex="0"><table class="projects"><caption id="daily-caption">Tokens per day</caption><thead><tr><th scope="col">Day</th><th scope="col">Tokens</th><th scope="col">API-equivalent cost</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+    + dailyTable(stats.daily);
 }
 
 /** The "Token burner" panel on /projects; empty when there is no valid snapshot. */
@@ -151,7 +180,7 @@ export function tokenBurner(stats: TokenStats | null): string {
   const tools = [["Claude Code", byTool.claudeCode, "claude"], ["Codex", byTool.codex, "codex"]] as const;
   const toolList = tools.map(([name, usage, className]) => `<li><span class="key ${className}" aria-hidden="true"></span>${esc(name)}: ${formatTokens(usage.tokens.total)} tokens (${percent(share(usage.tokens.total))}), ${formatUsd(usage.costUsd)}</li>`).join("");
   const models = stats.byModel.map((item) => `<li><span class="label">${esc(item.model)}</span> <span class="value">${formatTokens(item.tokens)} &middot; ${percent(item.share)}</span>${bar([{ share: item.share, className: "model", title: `${item.model}: ${percent(item.share)} of all tokens` }])}</li>`).join("");
-  return `<section class="burner" aria-labelledby="burner"><h2 id="burner">Token burner</h2>`
+  return `<section class="burner" aria-labelledby="burner"><h2 id="burner" tabindex="-1">Token burner</h2>`
     + `<p>How many tokens AI coding agents (Claude Code and Codex) have burned on my machine, counted from my local logs. Costs are what the same usage would cost at API list prices (${esc(formatDay(stats.pricesAsOf))}); most tokens are cheap cache reads.</p>`
     + `<dl class="burner-stats">${tile("Lifetime", `${formatTokens(total)} tokens`, `since ${formatDay(stats.since)}`)}${tile("Last 30 days", `${formatTokens(last30.tokens.total)} tokens`, `${formatUsd(last30.costUsd)} API-equivalent`)}`
     + `${tile("API-equivalent cost", formatUsd(lifetime.costUsd), "lifetime, at list prices")}${tile("As of", formatDay(stats.asOf), "refreshed from local logs")}</dl>`
@@ -159,14 +188,25 @@ export function tokenBurner(stats: TokenStats | null): string {
     + `<h3>By model</h3><ul class="burner-models">${models}</ul>${dailyChart(stats)}</section>`;
 }
 
-export function projectsBody(repos: RepoSummary[], stats: TokenStats | null = null): string {
-  const projects = repos.filter((repo) => repo.name.toLowerCase() !== repo.owner.toLowerCase()).map(presentProject).filter((repo) => repo.description).sort((a, b) => b.pushedAt.localeCompare(a.pushedAt));
+export function projectsBody(repos: RepoSummary[], stats: TokenStats | null = null, preRenderedBurner?: string): string {
+  const projects = repos
+    .filter((repo) => repo.name.toLowerCase() !== repo.owner.toLowerCase() && /^https?:\/\//i.test(repo.htmlUrl))
+    .map(presentProject)
+    .filter((repo) => Boolean(repo.description?.trim()))
+    .sort((a, b) => (b.pushedAt || "").localeCompare(a.pushedAt || ""));
   const rows = projects.map((repo) => {
-    const demo = repo.homepage && /^https?:\/\//i.test(repo.homepage) ? ` &middot; <a href="${esc(repo.homepage)}" ${external}>demo</a>` : "";
-    const date = repo.pushedAt.slice(0, 10);
-    return `<tr><td><a href="${esc(repo.htmlUrl)}" ${external}>${esc(repo.name)}</a>${demo}</td><td>${esc(repo.description!)}</td><td>${repo.language ? esc(repo.language) : "&mdash;"}</td><td>${esc(String(repo.stars))}</td><td><time datetime="${esc(repo.pushedAt)}">${esc(date)}</time></td></tr>`;
+    const demo = repo.homepage && /^https?:\/\//i.test(repo.homepage) ? ` &middot; <a tabindex="0" href="${esc(repo.homepage)}" ${external}>demo</a>` : "";
+    const date = repo.pushedAt ? repo.pushedAt.slice(0, 10) : "";
+    const updatedCell = date ? `<time datetime="${esc(repo.pushedAt)}">${esc(date)}</time>` : "&mdash;";
+    return `<tr><td><a tabindex="0" href="${esc(repo.htmlUrl)}" ${external}>${esc(repo.name)}</a>${demo}</td><td>${esc(repo.description!.trim())}</td><td>${repo.language ? esc(repo.language) : "&mdash;"}</td><td>${esc(String(repo.stars))}</td><td>${updatedCell}</td></tr>`;
   }).join("");
-  return `<h1>Projects</h1><p>Products, developer tools, and the engineering behind them.</p>${tokenBurner(stats)}<h2>Repositories</h2><p>This list comes straight from my GitHub and refreshes every hour.</p>${projects.length ? `<div class="table-wrap" role="region" aria-labelledby="repositories-caption" tabindex="0"><table class="projects"><caption id="repositories-caption">Public repositories</caption><thead><tr><th scope="col">Project</th><th scope="col">What it is</th><th scope="col">Language</th><th scope="col">Stars</th><th scope="col">Updated</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="notice">The project list did not load. See all my work on <a href="${esc(GITHUB_HREF)}" ${external}>GitHub</a>.</p>`}<p>More on <a href="${esc(GITHUB_HREF)}" ${external}>github.com/LLRHook</a>.</p>`;
+  const burnerHtml = preRenderedBurner ?? tokenBurner(stats);
+  const links = burnerHtml
+    ? '<a tabindex="0" href="#burner">Token burner</a><a tabindex="0" href="#activity">Daily activity</a>'
+    : "";
+  const count = projects.length ? ` (${projects.length})` : "";
+  const jumps = `<nav class="jumps" aria-label="On this page"><a tabindex="0" href="#repositories">Repositories${count}</a>${links}</nav>`;
+  return `<h1>Projects</h1><p>Products, developer tools, and the engineering behind them.</p>${jumps}${burnerHtml}<h2 id="repositories" tabindex="-1">Repositories</h2><p>This list comes straight from my GitHub and refreshes every hour.</p>${projects.length ? `<div class="table-wrap" role="region" aria-labelledby="repositories-caption" tabindex="0"><table class="projects"><caption id="repositories-caption">Public repositories</caption><thead><tr><th scope="col">Project</th><th scope="col">What it is</th><th scope="col">Language</th><th scope="col">Stars</th><th scope="col">Updated</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="notice">The project list did not load. See all my work on <a tabindex="0" href="${esc(GITHUB_HREF)}" ${external}>GitHub</a>.</p>`}<p>More on <a href="${esc(GITHUB_HREF)}" ${external}>github.com/LLRHook</a>.</p>`;
 }
 
 export function shopBody(): string {

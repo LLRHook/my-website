@@ -2,17 +2,20 @@
 // local coding-agent logs (`npm run token-stats`). Ports the parsing in the owner's
 // usage-widget (widget.py scan_claude / scan_codex). The snapshot holds totals by day,
 // tool and model only: no paths, project names, session ids, prompts or tool names.
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { zstdDecompressSync } from "node:zlib";
+import { pipeline } from "node:stream/promises";
+import { createZstdDecompress, zstdDecompressSync } from "node:zlib";
 
 // API list prices in USD per million tokens, from
 // https://platform.claude.com/docs/en/about-claude/pricing and
 // https://developers.openai.com/api/docs/pricing (standard tier, global routing).
-export const PRICES_AS_OF = "2026-11-23";
+export const PRICES_AS_OF = "2027-01-01";
 const CLAUDE_PRICES = {
+  "claude-opus-5-6": { input: 4, write5m: 5, write1h: 8, read: 0.2, output: 20 },
+  "claude-sonnet-5-6": { input: 2, write5m: 2.5, write1h: 4, read: 0.1, output: 10 },
   "claude-fable-5-2": { input: 8, write5m: 10, write1h: 16, read: 0.2, output: 40 },
   "claude-fable-5-1": { input: 10, write5m: 12.5, write1h: 20, read: 0.25, output: 50 },
   "claude-fable-5": { input: 10, write5m: 12.5, write1h: 20, read: 1, output: 50 },
@@ -27,7 +30,11 @@ const CLAUDE_PRICES = {
   "claude-haiku-4-5": { input: 1, write5m: 1.25, write1h: 2, read: 0.1, output: 5 },
 };
 // Requests over 272K input tokens pay the long-context row.
+// The log has no retention field. Use the standard 30-minute cache write.
 const OPENAI_PRICES = {
+  "gpt-6.3-astra": { input: 8, read: 0.4, write: 10, output: 40, long: { over: 272_000, input: 16, read: 0.8, write: 20, output: 60 } },
+  "gpt-6.2-astra": { input: 8, read: 0.4, write: 10, output: 40, long: { over: 272_000, input: 16, read: 0.8, write: 20, output: 60 } },
+  "gpt-6.1-terra": { input: 1, read: 0.05, write: 1.25, output: 5, long: { over: 272_000, input: 2, read: 0.1, write: 2.5, output: 7.5 } },
   "gpt-6.2-sol": { input: 2, read: 0.1, write: 2.5, output: 10, long: { over: 272_000, input: 4, read: 0.2, write: 5, output: 15 } },
   "gpt-6.1-sol": { input: 2, read: 0.1, write: 2.5, output: 10, long: { over: 272_000, input: 4, read: 0.2, write: 5, output: 15 } },
   "gpt-6-astra": { input: 10, read: 1, write: 12.5, output: 50, long: { over: 272_000, input: 20, read: 2, write: 25, output: 75 } },
@@ -119,10 +126,7 @@ function jsonlFiles(dir, match) {
 
 // Yields only the lines that contain one of the markers. Searching the raw buffer
 // skips the large tool-result and transcript lines without decoding them.
-function* markedRecords(file, markers) {
-  const raw = readFileSync(file);
-  const buffer = file.endsWith(".zst") ? zstdDecompressSync(raw) : raw;
-  const needles = markers.map((marker) => Buffer.from(marker));
+function* markedRecords(buffer, needles) {
   // Next match of each needle, searched again only once passed, so a rare marker
   // does not rescan the rest of the file on every line.
   const next = needles.map(() => -2);
@@ -151,85 +155,158 @@ function timestampDay(value) {
   return date && !Number.isNaN(date.getTime()) ? localDay(date) : null;
 }
 
-/**
- * Totals keyed by local day, tool and model. `add` receives
- * (day, tool, model, { tokens, costUsd }).
- */
-export function scanClaude(dir, add) {
-  // Claude Code writes one line per content block of a message, each with the usage so
-  // far, so a message id counts once, at its largest total.
-  const byId = new Map();
-  for (const file of jsonlFiles(dir, /\.jsonl(?:\.zst)?$/)) {
-    for (const record of markedRecords(file, ['"usage"'])) {
-      const message = record?.message;
-      const usage = message?.usage;
-      if (!usage || typeof usage !== "object") continue;
-      const day = timestampDay(record.timestamp);
-      if (!day) continue;
-      const model = normalizeModel(message.model);
-      const result = claudeUsage(model, usage);
-      if (!result.tokens.total) continue;
-      const id = typeof message.id === "string" && message.id ? message.id : null;
-      if (!id) add(day, "claudeCode", model, result);
-      else if ((byId.get(id)?.result.tokens.total ?? -1) < result.tokens.total) byId.set(id, { day, model, result });
+function readBuffer({ file, markers, accept }) {
+  const raw = readFileSync(file);
+  const buffer = file.endsWith(".zst") ? zstdDecompressSync(raw) : raw;
+  for (const record of markedRecords(buffer, markers)) accept(record);
+}
+
+// Each block passed to the parser starts at a record boundary. Keep partial
+// lines as byte slices so split UTF-8 sequences and markers remain intact.
+// Concatenate just once per split line, even when it spans many chunks.
+async function readStream({ file, markers, accept }) {
+  const blockSize = 256 * 1024;
+  const input = createReadStream(file, { highWaterMark: blockSize });
+  const decode = file.endsWith(".zst") ? [createZstdDecompress({ chunkSize: blockSize })] : [];
+  const parse = buffer => {
+    for (const record of markedRecords(buffer, markers)) accept(record);
+  };
+  await pipeline(input, ...decode, async (source) => {
+    const pending = [];
+    for await (let chunk of source) {
+      if (pending.length) {
+        const end = chunk.indexOf(10);
+        if (end < 0) {
+          pending.push(chunk);
+          continue;
+        }
+        pending.push(chunk.subarray(0, end));
+        parse(Buffer.concat(pending));
+        pending.length = 0;
+        chunk = chunk.subarray(end + 1);
+      }
+      const boundary = chunk.lastIndexOf(10) + 1;
+      if (boundary) parse(chunk.subarray(0, boundary));
+      if (boundary < chunk.length) pending.push(chunk.subarray(boundary));
     }
+    if (pending.length) parse(Buffer.concat(pending));
+  });
+}
+
+const claudeMarkers = [Buffer.from('"usage"')];
+const codexMarkers = [Buffer.from('"turn_context"'), Buffer.from('"token_count"')];
+
+function* claudeSources(dir, add) {
+  // Multiple content blocks for the same message repeat its usage. Keep the
+  // largest total until all files have been read, preserving first-seen order.
+  const byId = new Map();
+  function accept(record) {
+    const message = record?.message;
+    const usage = message?.usage;
+    if (!usage || typeof usage !== "object") return;
+    const day = timestampDay(record.timestamp);
+    if (!day) return;
+    const model = normalizeModel(message.model);
+    const result = claudeUsage(model, usage);
+    if (!result.tokens.total) return;
+    const id = typeof message.id === "string" && message.id ? message.id : null;
+    if (!id) add(day, "claudeCode", model, result);
+    else if ((byId.get(id)?.result.tokens.total ?? -1) < result.tokens.total) byId.set(id, { day, model, result });
+  }
+  for (const file of jsonlFiles(dir, /\.jsonl(?:\.zst)?$/)) {
+    yield { file, markers: claudeMarkers, accept };
   }
   for (const { day, model, result } of byId.values()) add(day, "claudeCode", model, result);
 }
 
-export function scanCodex(dir, add) {
+const fields = ["input_tokens", "cached_input_tokens", "cache_write_input_tokens", "output_tokens"];
+
+function* codexSources(dir, add) {
   const seen = new Set();
   const dirs = Array.isArray(dir) ? dir : [dir];
   for (const file of dirs.flatMap((root) => jsonlFiles(root, /(^|\/)rollout-[^/]*\.jsonl(?:\.zst)?$/))) {
-    // Moving a rollout to the archive must not count it again if a copy remains.
+    // An active rollout takes precedence over an archived copy.
     const name = basename(file).replace(/\.zst$/, "");
     if (seen.has(name)) continue;
     seen.add(name);
-    let previous = null;
+    const previous = {};
     let model = "";
-    for (const record of markedRecords(file, ['"turn_context"', '"token_count"'])) {
+    function accept(record) {
       const payload = record?.payload ?? {};
       if (record?.type === "turn_context") model = normalizeModel(payload.model) || model;
-      if (record?.type !== "event_msg" || payload.type !== "token_count") continue;
+      if (record?.type !== "event_msg" || payload.type !== "token_count") return;
       const total = payload.info?.total_token_usage;
-      if (!total || typeof total !== "object") continue;
-      const current = Object.fromEntries(["input_tokens", "cached_input_tokens", "cache_write_input_tokens", "output_tokens", "total_tokens"]
-        .map((key) => [key, count(total[key])]));
-      // token_count totals are cumulative per rollout; count the delta. A counter
-      // that went down was reset, so count its new value (usage-widget does the same).
-      const delta = previous ? Object.fromEntries(Object.entries(current)
-        .map(([key, value]) => [key, value >= previous[key] ? value - previous[key] : value])) : current;
-      previous = current;
+      if (!total || typeof total !== "object") return;
+      // Each counter is cumulative within its rollout and can reset independently.
+      const delta = {};
+      for (const key of fields) {
+        const value = count(total[key]);
+        const last = previous[key] ?? 0;
+        delta[key] = value >= last ? value - last : value;
+        previous[key] = value;
+      }
       const day = timestampDay(record.timestamp);
-      if (!day) continue;
+      if (!day) return;
       const result = codexUsage(model, delta);
       if (result.tokens.total) add(day, "codex", model, result);
     }
+    yield { file, markers: codexMarkers, accept };
   }
 }
 
+// Preserve the synchronous entry points for callers and small fixture tests.
+export function scanClaude(dir, add) {
+  for (const source of claudeSources(dir, add)) readBuffer(source);
+}
+
+export function scanCodex(dir, add) {
+  for (const source of codexSources(dir, add)) readBuffer(source);
+}
+
 const emptyCounts = () => ({ input: 0, output: 0, cacheWrite: 0, cacheRead: 0, total: 0 });
+const tokenFields = Object.keys(emptyCounts());
 const emptyUsage = () => ({ tokens: emptyCounts(), costUsd: 0 });
 function addUsage(target, { tokens, costUsd }) {
-  for (const key of Object.keys(target.tokens)) target.tokens[key] += tokens[key];
+  for (const key of tokenFields) target.tokens[key] += tokens[key];
   target.costUsd += costUsd ?? 0;
 }
 const cents = (usage) => ({ tokens: usage.tokens, costUsd: Math.round(usage.costUsd * 100) / 100 });
 
-/** Collects both logs into the snapshot for `today` (a local YYYY-MM-DD). */
-export function collect({ claudeDir, codexDir, codexArchiveDir = "", today }) {
-  const rows = [];
+function collector(today) {
+  const snapshot = snapshotBuilder(today);
   const unpriced = new Set();
   const add = (day, tool, model, usage) => {
     if (usage.costUsd === null) unpriced.add(model || "(none)");
-    rows.push({ day, tool, model, usage });
+    snapshot.add(day, tool, model, usage);
   };
+  return { add, finish: () => ({ snapshot: snapshot.finish(), unpriced: [...unpriced].sort() }) };
+}
+
+export function collect({ claudeDir, codexDir, codexArchiveDir = "", today }) {
+  const { add, finish } = collector(today);
   scanClaude(claudeDir, add);
   scanCodex([codexDir, codexArchiveDir], add);
-  return { snapshot: buildSnapshot(rows, today), unpriced: [...unpriced].sort() };
+  return finish();
+}
+
+export async function collectStreaming({ claudeDir, codexDir, codexArchiveDir = "", today }) {
+  const { add, finish } = collector(today);
+  for (const source of claudeSources(claudeDir, add)) await readStream(source);
+  for (const source of codexSources([codexDir, codexArchiveDir], add)) await readStream(source);
+  return finish();
 }
 
 export function buildSnapshot(rows, today) {
+  const snapshot = snapshotBuilder(today);
+  for (const { day, tool, model, usage } of rows) snapshot.add(day, tool, model, usage);
+  return snapshot.finish();
+}
+
+// Format each known model just once. Unrecognized log values never become keys.
+const labels = new Map([...Object.keys(CLAUDE_PRICES), ...Object.keys(OPENAI_PRICES)]
+  .map(model => [model, modelLabel(model)]));
+
+function snapshotBuilder(today) {
   const firstDaily = shiftDay(today, 1 - DAILY_DAYS);
   const firstLast = shiftDay(today, 1 - LAST_DAYS);
   const lifetime = emptyUsage();
@@ -239,37 +316,40 @@ export function buildSnapshot(rows, today) {
   const daily = new Map();
   for (let day = firstDaily; day <= today; day = shiftDay(day, 1)) daily.set(day, emptyUsage());
   let since = today;
-  for (const { day, tool, model, usage } of rows) {
-    if (day > today) continue;
+  function add(day, tool, model, usage) {
+    if (day > today) return;
     if (day < since) since = day;
     addUsage(lifetime, usage);
     addUsage(byTool[tool], usage);
     if (day >= firstLast) addUsage(last30, usage);
     if (daily.has(day)) addUsage(daily.get(day), usage);
-    const label = modelLabel(model) ?? "Other";
+    const label = labels.get(model) ?? "Other";
     byModel.set(label, (byModel.get(label) ?? 0) + usage.tokens.total);
   }
-  const ranked = [...byModel].filter(([label]) => label !== "Other").sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const other = ranked.slice(TOP_MODELS).reduce((sum, [, tokens]) => sum + tokens, byModel.get("Other") ?? 0);
-  const models = [...ranked.slice(0, TOP_MODELS), ...(other ? [["Other", other]] : [])];
-  const share = (tokens) => (lifetime.tokens.total ? Math.round((tokens / lifetime.tokens.total) * 10_000) / 10_000 : 0);
-  return {
-    asOf: today,
-    since,
-    pricesAsOf: PRICES_AS_OF,
-    lifetime: cents(lifetime),
-    last30: cents(last30),
-    byTool: { claudeCode: cents(byTool.claudeCode), codex: cents(byTool.codex) },
-    byModel: models.map(([model, tokens]) => ({ model, tokens, share: share(tokens) })),
-    daily: [...daily].map(([date, usage]) => ({ date, tokens: usage.tokens.total, costUsd: cents(usage).costUsd })),
-  };
+  function finish() {
+    const ranked = [...byModel].filter(([label]) => label !== "Other").sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const other = ranked.slice(TOP_MODELS).reduce((sum, [, tokens]) => sum + tokens, byModel.get("Other") ?? 0);
+    const models = [...ranked.slice(0, TOP_MODELS), ...(other ? [["Other", other]] : [])];
+    const share = (tokens) => (lifetime.tokens.total ? Math.round((tokens / lifetime.tokens.total) * 10_000) / 10_000 : 0);
+    return {
+      asOf: today,
+      since,
+      pricesAsOf: PRICES_AS_OF,
+      lifetime: cents(lifetime),
+      last30: cents(last30),
+      byTool: { claudeCode: cents(byTool.claudeCode), codex: cents(byTool.codex) },
+      byModel: models.map(([model, tokens]) => ({ model, tokens, share: share(tokens) })),
+      daily: [...daily].map(([date, usage]) => ({ date, tokens: usage.tokens.total, costUsd: cents(usage).costUsd })),
+    };
+  }
+  return { add, finish };
 }
 
-function main() {
+async function main() {
   const started = Date.now();
   const out = join(dirname(fileURLToPath(import.meta.url)), "..", "data", "token-stats.json");
   const home = homedir();
-  const { snapshot, unpriced } = collect({
+  const { snapshot, unpriced } = await collectStreaming({
     claudeDir: join(home, ".claude", "projects"),
     codexDir: join(home, ".codex", "sessions"),
     codexArchiveDir: join(home, ".codex", "archived_sessions"),
@@ -287,4 +367,4 @@ function main() {
     + `$${snapshot.lifetime.costUsd.toLocaleString("en-US")} API-equivalent, in ${((Date.now() - started) / 1000).toFixed(1)} s.`);
 }
 
-if (import.meta.main) main();
+if (import.meta.main) await main();

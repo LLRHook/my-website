@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zstdCompressSync } from "node:zlib";
 import { afterEach, describe, it, expect } from "vitest";
-import { collect, modelLabel, normalizeModel, claudeUsage, codexUsage, DAILY_DAYS } from "./token-stats.mjs";
+import { collect, collectStreaming, modelLabel, normalizeModel, claudeUsage, codexUsage, DAILY_DAYS } from "./token-stats.mjs";
 import { parseTokenStats } from "../app/lib/tokenStats";
 
 const fixtures = join(__dirname, "fixtures", "token-stats");
@@ -70,7 +70,7 @@ describe("token-stats export", () => {
 
   it("builds lifetime, 30-day and 90-day windows anchored on the run date", () => {
     const { snapshot } = run();
-    expect(snapshot).toMatchObject({ asOf: "2026-10-14", since: "2026-05-01", pricesAsOf: "2026-11-23" });
+    expect(snapshot).toMatchObject({ asOf: "2026-10-14", since: "2026-05-01", pricesAsOf: "2027-01-01" });
     expect(snapshot.lifetime.tokens.total).toBe(427877);
     expect(snapshot.lifetime.costUsd).toBe(6.05);
     expect(snapshot.last30.tokens.total).toBe(425777);
@@ -128,6 +128,71 @@ describe("token-stats export", () => {
     expect(codexUsage("__proto__", { input_tokens: 5 }).costUsd).toBeNull();
     expect(codexUsage("gpt-6.1-sol", { input_tokens: 10, cached_input_tokens: 50, output_tokens: 1 }).tokens)
       .toEqual({ input: 0, output: 1, cacheWrite: 0, cacheRead: 10, total: 11 });
+  });
+});
+
+describe("streaming exports", () => {
+  it.each([false, true])("handles records across chunks and a final line without LF (compressed=%s)", async compressed => {
+    const dir = copyLogs();
+    const options = {
+      claudeDir: join(dir, "claude"), codexDir: join(dir, "codex"),
+      codexArchiveDir: join(dir, "archive"), today: "2026-10-14",
+    };
+    const row = {
+      timestamp: "2026-10-14T12:00:00Z",
+      message: { id: "fixture", model: "claude-opus-5-6", usage: { input_tokens: 120, output_tokens: 3 } },
+    };
+    const first = '{"value":"';
+    const padding = "x".repeat(256 * 1024 - first.length - 1);
+    const large = first + padding + "€" + padding.repeat(2) + '","marker":"usage"}';
+    const earlier = JSON.stringify({ ...row, message: { ...row.message, usage: { input_tokens: 1 } } });
+    const lines = [large, '{"usage":', earlier, JSON.stringify(row)].join("\r\n");
+    writeFileSync(join(options.claudeDir, "long.jsonl"), lines);
+    cpSync(options.codexDir, options.codexArchiveDir, { recursive: true });
+    if (compressed) compressLogs(dir);
+    const actual = await collectStreaming(options);
+    expect(actual).toEqual(collect(options));
+    expect(actual.snapshot.lifetime.tokens.total).toBe(run().snapshot.lifetime.tokens.total + 123);
+    expect(JSON.stringify(actual.snapshot)).not.toContain("fixture");
+    expect(parseTokenStats(actual.snapshot)).not.toBeNull();
+  });
+
+  it("uses a compressed archive without its active directory", async () => {
+    const dir = copyLogs();
+    compressLogs(dir);
+    expect(await collectStreaming({
+      claudeDir: join(dir, "claude"), codexDir: join(dir, "absent"),
+      codexArchiveDir: join(dir, "codex"), today: "2026-10-14",
+    })).toEqual(run());
+  });
+
+  it("rejects a broken archive instead of returning a partial snapshot", async () => {
+    const dir = copyLogs();
+    writeFileSync(join(dir, "codex", "rollout-broken.jsonl.zst"), "truncated");
+    await expect(collectStreaming({
+      claudeDir: join(dir, "claude"), codexDir: join(dir, "codex"), today: "2026-10-14",
+    })).rejects.toThrow();
+  });
+
+  it.each(["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.1-terra"])("prices Standard %s across the input boundary", model => {
+    const base = model.endsWith("-terra") ? 1 : 8;
+    const changes = { cached_input_tokens: 50_000, cache_write_input_tokens: 10_000, output_tokens: 1_000 };
+    const short = codexUsage(model, { input_tokens: 272_000, ...changes });
+    const long = codexUsage(model, { input_tokens: 272_001, ...changes });
+    expect(short.costUsd).toBeCloseTo((212_000 + 2500 + 12_500 + 5000) * base / 1e6, 9);
+    expect(long.costUsd).toBeCloseTo((212_001 * 2 + 5000 + 25_000 + 7500) * base / 1e6, 9);
+    expect(modelLabel(model)).toMatch(/^GPT-6\.[123] (Astra|Terra)$/);
+  });
+
+  it("splits Claude 5.6 cache writes by duration without changing the count", () => {
+    const usage = {
+      input_tokens: 1000, output_tokens: 500, cache_read_input_tokens: 10_000,
+      cache_creation_input_tokens: 3000, cache_creation: { ephemeral_1h_input_tokens: 1000 },
+    };
+    expect(claudeUsage("claude-opus-5-6", usage).costUsd).toBeCloseTo(0.034, 9);
+    expect(claudeUsage("claude-sonnet-5-6", usage).costUsd).toBeCloseTo(0.017, 9);
+    expect(modelLabel("claude-opus-5-6")).toBe("Claude Opus 5.6");
+    expect(modelLabel("claude-sonnet-5-6")).toBe("Claude Sonnet 5.6");
   });
 });
 

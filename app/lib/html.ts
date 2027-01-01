@@ -27,22 +27,24 @@ export function personMicrodata(attributes = ""): string {
 }
 
 // public/retro.css, inlined by next.config.js (STYLE_CSS) and allowed in CSP by its hash.
-function style(): string {
-  const css = process.env.STYLE_CSS;
+const pageStyles: Record<string, string> = JSON.parse(process.env.INLINE_PAGE_STYLES ?? "{}");
+
+function style(path: string): string {
+  const css = pageStyles[path] ?? process.env.STYLE_CSS;
   if (css === undefined) {
     throw new Error("STYLE_CSS is not set; it is provided by next.config.js");
   }
   return css;
 }
 
-export function page(options: { path: string; title: string; description: string; body: string }): string {
+export function page(options: { path: string; stylePath?: string; title: string; description: string; body: string }): string {
   const url = esc(SITE_URL + options.path);
   const title = esc(options.title);
   const description = esc(options.description);
-  const known = PAGES.some((item) => item.path === options.path);
-  const now = new Date();
   const currentIndex = PAGES.findIndex((item) => item.path === options.path);
-  const current = currentIndex >= 0 ? PAGES[currentIndex] : undefined;
+  const known = currentIndex >= 0;
+  const now = new Date();
+  const current = known ? PAGES[currentIndex] : undefined;
   const crumb = (position: number, name: string, href?: string) => `<li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">${href ? `<a itemprop="item" href="${esc(href)}"><span itemprop="name">${esc(name)}</span></a>` : `<span itemprop="name">${esc(name)}</span>`}<meta itemprop="position" content="${position}"></li>`;
   const breadcrumbs = current && current.path !== "/"
     ? `<nav class="crumbs" aria-label="Breadcrumb">You are here: <ol itemscope itemtype="https://schema.org/BreadcrumbList">${crumb(1, "Home", "/")}${crumb(2, current.label)}</ol></nav>`
@@ -74,7 +76,7 @@ export function page(options: { path: string; title: string; description: string
 <title>${title}</title><meta name="description" content="${description}"><meta name="author" content="Victor Ivanov">${known ? `<meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="${url}">` : '<meta name="robots" content="noindex">'}
 <meta property="og:site_name" content="${esc(SITE_NAME)}"><meta property="og:locale" content="en_US"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}">${known ? `<meta property="og:url" content="${url}">` : ""}${options.path === "/about" ? '<meta property="og:type" content="profile"><meta property="profile:first_name" content="Victor"><meta property="profile:last_name" content="Ivanov">' : '<meta property="og:type" content="website">'}
 <meta property="og:image" content="${esc(SITE_URL + "/og-image.png")}"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Victor Ivanov, Senior Full-Stack Engineer, on a 1990s-style home page card"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#000080">
-<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><style>${style()}</style></head>
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><style>${style(options.stylePath ?? options.path)}</style></head>
 <body><a class="skip" href="#main">Skip to content</a><div class="page">
 <header class="masthead"><p class="site-name"><a href="/">Victor Ivanov's Home Page</a></p>
 <div class="marquee" aria-hidden="true"><span>&#9733; Welcome to my home page! &#9733; Senior Full-Stack Engineer &#9733; Java &middot; Spring Boot &middot; TypeScript &middot; Go &middot; Rust &#9733; Visit the GoStopTCG Shop! &#9733;</span></div></header><hr>
@@ -85,11 +87,11 @@ export function page(options: { path: string; title: string; description: string
 </div></body></html>`;
 }
 
-export function htmlResponse(html: string, status = 200): Response {
-  return new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8" } });
+export function htmlResponse(html: string, status = 200, extraHeaders?: Record<string, string>): Response {
+  return new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8", ...extraHeaders } });
 }
 
-export function render(path: string, body: string, status = 200): Response {
+export function render(path: string, body: string, status = 200, extraHeaders?: Record<string, string>): Response {
   const item = PAGES.find((item) => item.path === path)!;
-  return htmlResponse(page({ path, title: item.title, description: item.description, body }), status);
+  return htmlResponse(page({ path, title: item.title, description: item.description, body }), status, extraHeaders);
 }

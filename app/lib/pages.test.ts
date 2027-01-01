@@ -6,6 +6,17 @@ import type { RepoSummary } from "./types";
 const repo = (overrides: Partial<RepoSummary> = {}): RepoSummary => ({ id: 1, name: "demo-project", owner: "owner", description: "A project", htmlUrl: "https://github.com/owner/demo-project", homepage: null, language: "Go", stars: 3, pushedAt: "2026-01-01T00:00:00Z", ...overrides });
 
 describe("page bodies", () => {
+  it("lists real project data only, with no invented examples or quiz", () => {
+    expect(homeBody()).not.toMatch(/workbench|Try three projects/);
+    const empty = projectsBody([]);
+    expect(empty).toContain('class="notice"');
+    for (const html of [empty, projectsBody([repo()], stats())]) {
+      expect(html).not.toMatch(/workbench|Try examples|<article>/);
+      expect(html).toContain("<h1>Projects</h1><p>Products, developer tools, and the engineering behind them.</p>");
+      expect(html).toContain('<h2 id="repositories" tabindex="-1">Repositories</h2>');
+      expect(html).not.toMatch(/<script|<form| onclick=| style=/);
+    }
+  });
   it("renders the presented list as a table with no game markup", () => {
     const html = projectsBody([repo({ name: "my-website", owner: "LLRHook", homepage: "javascript:bad" }), repo({ id: 2, name: 'quote"&', description: "<tag>" })]);
     expect(html).toContain(">This home page</a>");
@@ -18,11 +29,31 @@ describe("page bodies", () => {
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
     expect(html).not.toContain("<img");
   });
-  it("filters missing descriptions and profile repos case-insensitively", () => {
-    const html = projectsBody([repo({ name: "hidden", description: null }), repo({ name: "OWNER" }), repo()]);
+  it("filters missing or whitespace-only descriptions, invalid htmlUrl, and profile repos case-insensitively", () => {
+    const html = projectsBody([
+      repo({ name: "hidden", description: null }),
+      repo({ id: 2, name: "blank", description: "   " }),
+      repo({ id: 3, name: "bad-url", htmlUrl: "javascript:alert(1)" }),
+      repo({ id: 4, name: "OWNER" }),
+      repo({ id: 5 }),
+    ]);
     expect(html).not.toContain(">hidden<");
+    expect(html).not.toContain(">blank<");
+    expect(html).not.toContain(">bad-url<");
     expect(html).not.toContain(">OWNER<");
     expect(html).toContain(">demo-project<");
+  });
+  it("renders a dash when pushedAt is empty and reuses pre-rendered burner HTML", () => {
+    const html = projectsBody([repo({ pushedAt: "" })], null, '<section id="cached-burner"></section>');
+    expect(html).toContain('<section id="cached-burner"></section>');
+    expect(html).toContain("<td>&mdash;</td></tr>");
+    expect(html).not.toContain("<time");
+  });
+  it("serves the portrait as AVIF and WebP with JPEG fallback in a picture element", () => {
+    for (const html of [homeBody(), aboutBody()]) {
+      expect(html).toContain('<picture><source type="image/avif" srcset="/victor-profile-120.avif 1x, /victor-profile-240.avif 2x"><source type="image/webp" srcset="/victor-profile-120.webp 1x, /victor-profile-240.webp 2x"><img class="portrait"');
+      expect(html).toContain('src="/victor-profile.jpg" width="120" height="120"');
+    }
   });
   it("sorts newest projects first", () => {
     const html = projectsBody([repo({ name: "older" }), repo({ name: "newer", pushedAt: "2026-10-01T00:00:00Z" })]);
@@ -162,8 +193,8 @@ describe("token burner", () => {
     expect(html).toContain('<rect class="claude" x="0" y="0" width="70.97" height="10">');
     expect(html).toContain('<rect class="codex" x="70.97" y="0" width="29.03" height="10">');
     // The busiest day is full height; zero days draw nothing but stay in the table.
-    expect(html).toContain('<rect x="276" y="0" width="3" height="120"><title>Sep 24, 2026: 595M tokens, $413</title></rect>');
-    expect(html.match(/<rect x=/g)).toHaveLength(45);
+    expect(html).toContain('<path d="M276 0h3V120h-3Z"><title>Sep 24, 2026: 595M tokens, $413</title></path>');
+    expect(html.match(/<path d=/g)).toHaveLength(45);
     expect(html.match(/<tr><td><time/g)).toHaveLength(90);
     expect(html).toContain('aria-label="Daily tokens from Jul 17, 2026 to Oct 14, 2026; the busiest day was Sep 24, 2026 with 595M tokens."');
   });
@@ -172,13 +203,64 @@ describe("token burner", () => {
     expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
     expect(html).not.toContain("<b>x</b>");
   });
+  it("keeps every active day selectable and fits 90 full bars and rows in the panel budget", () => {
+    const sample = stats();
+    const [first, ...rest] = sample.daily;
+    first.tokens = 2;
+    for (const day of rest) day.tokens = 12_345_678;
+    const html = tokenBurner(sample);
+    expect(html.match(/<path d=/g)).toHaveLength(90);
+    expect(html).toContain('<path d="M0 119h3V120h-3Z"><title>Jul 17, 2026: 2 tokens, $0.01</title>');
+    expect(html).toContain('<path d="M356 0h3V120h-3Z"><title>Oct 14, 2026: 12.3M tokens, $0.01</title>');
+    expect(Buffer.byteLength(html)).toBeLessThan(18_000);
+    for (const day of sample.daily) day.tokens = 0;
+    const empty = tokenBurner(sample);
+    expect(empty).not.toMatch(/<path |NaN|Infinity/);
+    expect(empty.match(/<tr><td><time/g)).toHaveLength(90);
+  });
   it("makes the daily table a named keyboard scroll target", () => {
-    expect(tokenBurner(stats())).toContain('<div class="table-wrap" role="region" aria-labelledby="daily-caption" tabindex="0"><table class="projects"><caption id="daily-caption">Tokens per day</caption>');
+    expect(tokenBurner(stats())).toMatch(/<div class="table-wrap" role="region" aria-labelledby="daily-caption" tabindex="0"><nav [^>]+>.*?<\/nav><table class="projects"><caption id="daily-caption">Tokens per day<\/caption>/);
+  });
+  it("links to the filtered work list and activity with the pre-rendered panel", () => {
+    const snapshot = stats();
+    const html = projectsBody([repo(), repo({ name: "owner" }), repo({ description: null })], snapshot, tokenBurner(snapshot));
+    expect(aboutBody()).toContain('href="/projects#repositories"');
+    expect(html).toContain('href="#repositories">Repositories (1)</a>');
+    for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) {
+      expect(html.split(`id="${id}" tabindex="-1"`)).toHaveLength(2);
+    }
+    const empty = projectsBody([], snapshot);
+    expect(empty).toContain('href="#repositories">Repositories</a>');
+    expect(empty).toContain('id="repositories"');
+    expect(empty).toContain('class="notice"');
+    expect(empty).toContain('href="#activity"');
+  });
+  it("groups every ISO day once across New Year and leap day, including partial and idle months", () => {
+    const snapshot = stats();
+    snapshot.daily = Array.from({ length: 90 }, (_, i) => {
+      const date = new Date(Date.UTC(2023, 11, 3 + i)).toISOString().slice(0, 10);
+      return { date, tokens: date.startsWith("2024-01") ? 0 : 2, costUsd: 0 };
+    });
+    snapshot.asOf = "2024-03-01";
+    const html = tokenBurner(snapshot);
+    expect([...html.matchAll(/<time>(.*?)<\/time>/g)].map(match => match[1])).toEqual(snapshot.daily.map(day => day.date));
+    const months = ["2023-12", "2024-01", "2024-02", "2024-03"];
+    expect([...html.matchAll(/href="#usage-([^"]+)"/g)].map(match => match[1])).toEqual(months);
+    const groups = [...html.matchAll(/<tbody><tr><th colspan="3" scope="rowgroup" id="usage-([^"]+)" tabindex="-1">([^<]+)/g)];
+    expect(groups.map(match => match[1])).toEqual(months);
+    expect(groups.map(match => match[2])).toEqual([
+      "Dec 3–31, 2023 · 58 tokens · ", "Jan 1–31, 2024 · 0 tokens · ",
+      "Feb 1–29, 2024 · 58 tokens · ", "Mar 1, 2024 · 2 tokens · ",
+    ]);
+    expect(html).toContain("<time>2024-02-29</time><td>2<td>$0.00");
+    expect(html.match(/href="#months"/g)).toHaveLength(4);
   });
   it("omits the panel without a valid snapshot and keeps the table", () => {
     expect(tokenBurner(null)).toBe("");
     const html = projectsBody([repo()]);
     expect(html).not.toContain("Token burner");
+    expect(html).not.toMatch(/href="#(activity|burner|months|usage-)/);
+    expect(html).toContain('id="repositories"');
     expect(html).toContain('class="projects"');
   });
 });

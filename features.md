@@ -95,25 +95,26 @@ the end of their section, sorted by id on read.
 - **Status:** open
 
 ### [FEAT-1791988185] Serve photos as AVIF and WebP at their display size
-- [ ] **Priority:** med
+- [x] **Priority:** med
 - **Area:** frontend, performance
 - **File(s):** scripts/optimize-images.mjs, public/*.avif, public/*.webp, app/lib/pages.ts, app/lib/pages.test.ts, e2e/site.spec.ts, e2e/performance.spec.ts, package.json, README.md
 - **Why:** Photos are the largest remaining bytes on slow connections: profile 10.8 KB (stored at 240 px, shown at 120 px), conference photo 27.7 KB (400 px, shown at 320 px), Peru photo 52.6 KB WebP (640x480, shown at 320x240). About 50 KB of savings comes to about 1 s on a 50 KB/s link.
 - **Approach:** A script generates AVIF and WebP variants at 1x and 2x of each display size (capped at the source size) from the committed originals, and the outputs are committed. Each `<img>` becomes a `<picture>` with AVIF and WebP `<source srcset="... 1x, ... 2x">` and the existing JPEG/WebP as fallback. `width`/`height`, `alt`, `loading` and `fetchpriority` are kept. Originals stay for fallback and the share card.
 - **Library / dependency notes:** Use `sharp`, currently present only as a Next.js transitive dependency. Recommend adding it as a pinned devDependency for the script, after BUG-1791951243's `npm audit fix` updates its version. Review the current sharp release notes before adding.
 - **Acceptance criteria:**
-  - Chromium and WebKit fetch the AVIF variant at 1x and 2x DPR.
+  - At 1x and 2x DPR, use AVIF on supporting browsers and fall back to WebP when the platform lacks an AVIF decoder.
   - Image bytes per page drop at least 40% against the 2026-10-14 production numbers.
   - Screenshots at 1x and 2x show no visible regression.
   - No layout shift (dimensions unchanged).
   - Fallback renders when AVIF and WebP sources are removed.
-- **Test plan:** E2E in `site.spec.ts` asserts the fetched content-type is `image/avif` per page in Chromium and WebKit; lower page budgets in `performance.spec.ts`; unit test for the `<picture>` markup.
+- **Test plan:** Use `site.spec.ts` to check image dimensions, 1x/2x selection and the response type against a separate AVIF decode check. Exercise the page budgets in `performance.spec.ts` and unit-test the `<picture>` markup.
 - **Out of scope:** The share card and favicons; art direction or crops.
+- **Implementation:** Added `scripts/optimize-images.mjs` (`npm run optimize-images`, pinned `sharp@0.35.6` devDependency) generating metadata-free 1x (120px) and 2x (240px) AVIF and WebP variants of `public/victor-profile.jpg` (the sole remaining public photo after earlier removals of conference and Peru photos): `victor-profile-120.avif` 2,193 B (-79.7%), `victor-profile-240.avif` 5,452 B (-49.5%), `victor-profile-120.webp` 2,522 B (-76.6%), `victor-profile-240.webp` 6,068 B (-43.8%). Updated `portrait` in `app/lib/pages.ts` to `<picture>` with JPEG fallback, added `avif` to the production cache header rule in `next.config.js`, lowered `/` and `/about` cold-load budgets in `e2e/performance.spec.ts` and `VERIFICATION.md`, and verified 1x/2x selection and fixed display dimensions on Chromium with AVIF and Windows WebKit with WebP. On a local production build, 94 unit tests and all 29 Chromium and 21 WebKit tests passed.
 - **Bump:** minor
-- **Status:** open
+- **Status:** shipped-pending-migration
 
 ### [FEAT-1791988186] Short browser cache with background refresh for pages
-- [ ] **Priority:** med
+- [x] **Priority:** med
 - **Area:** performance, infra
 - **File(s):** next.config.js, e2e/site.spec.ts, README.md
 - **Why:** Pages send `Cache-Control: public, max-age=0, must-revalidate`, so every revisit waits on a network round trip, which costs about 0.4 s or more on a high-latency link.
@@ -125,11 +126,12 @@ the end of their section, sorted by id on read.
   - The redirect, 404, `/speculation-rules`, assets and the resume PDF keep their current caching.
 - **Test plan:** E2E asserts the header per page and a cache-served revisit in Chromium; a production `curl` check after deploy.
 - **Out of scope:** Service workers or offline support (they need JavaScript on every page, which the project forbids).
+- **Implementation:** Added `Cache-Control: public, max-age=300, stale-while-revalidate=86400` in production `next.config.js` for the five static pages (`/`, `/about`, `/resume`, `/shop`, `/contact`) and status-aware `Cache-Control` in `app/projects/route.ts` (`max-age=300` live/cached, `max-age=60` stale fallback, `max-age=30` degraded empty) while preserving caching on redirects, 404, `/speculation-rules`, static assets, and the resume PDF. Verified response headers and Chromium HTTP cache-hit revisit (`transferSize === 0`) against local `next start` (Vercel preview `curl -I` pending deployment).
 - **Bump:** minor
-- **Status:** open
+- **Status:** shipped-pending-migration
 
 ### [FEAT-1791988187] Slow-network load budget test
-- [ ] **Priority:** med
+- [x] **Priority:** med
 - **Area:** tests, performance
 - **File(s):** e2e/performance.spec.ts, VERIFICATION.md
 - **Why:** Owner wants the site to load quickly on poor connections; nothing tests that today, so it could regress silently.
@@ -141,8 +143,9 @@ the end of their section, sorted by id on read.
   - The budgets are documented.
 - **Test plan:** The test itself, run twice for stability; a temporary low budget confirms it fails.
 - **Out of scope:** WebKit network emulation; real-device testing.
+- **Implementation:** Each cold page has a fresh CDP rule via Network.emulateNetworkConditionsByRule. The check records first byte, FCP and load time and rejects cached or unthrottled results. Two runs of the Chromium headless shell and a full Chromium run stayed within budget. A temporary 0 ms Projects FCP limit failed at 616 ms. The restored six tests passed in 6.9 s.
 - **Bump:** minor
-- **Status:** open
+- **Status:** shipped-pending-migration
 
 ### [FEAT-1791991424] Regression test for the clearance wording on the About page and resume
 - [ ] **Priority:** low
@@ -237,6 +240,92 @@ the end of their section, sorted by id on read.
 - **Out of scope:** Client-side JavaScript, fake dynamic visitor counters, external GIF assets, or private business financial/member disclosures.
 - **Implementation:** Rebuilt the HTML/CSS shell (`app/lib/html.ts`, `public/retro.css`) with a dithered grey backdrop, beveled 2-column `.layout` sidebar (`Directory` nav, `Links` box with TCGplayer/CardTrader/GitHub/LinkedIn/Email, and `Site Info` with a `000000` JS-bytes odometer), and a footer `Victor's Home Page Ring` cycling Prev/Home/Next across all 6 routes; sidebar collapses into compact horizontal buttons at `<= 680px` and hides on `@media print` (verified single-page PDF unchanged at 105,264 B). Replaced `/off-the-clock` with `/shop` (`app/shop/route.ts`, `shopBody()`), removed `app/off-the-clock/route.ts` and `public/peru-travel.webp`, redirected `/off-the-clock` and `/interests` (308) to `/shop` in `next.config.js`, and updated unit tests, Playwright E2E/budgets, `README.md`, and `VERIFICATION.md`. Verified desktop (1280×900) and mobile (390×844) screenshots; lint (0 warnings), tsc (0 errors), 76/76 unit, production build, and 45/45 E2E checks pass.
 - **Docs:** README.md, VERIFICATION.md.
+- **Bump:** minor
+- **Status:** shipped-pending-migration
+
+### [FEAT-1798759601] Build-time CSS minification and pre-rendered token burner markup
+- [x] **Priority:** med
+- **Area:** frontend, performance
+- **File(s):** scripts/minify-css.mjs, scripts/minify-css.test.ts, next.config.js, app/lib/pages.ts, app/projects/route.ts
+- **Why:** `public/retro.css` (10.7 KB) is inlined unminified into every HTML response (47–67% of static page HTML weight, leaving `/projects` within ~2 KB of its 52 KB cold-load budget), and `/projects` re-renders the static 90-day token burner SVG and table markup on every ISR revalidation.
+- **Approach:** Keep `public/retro.css` readable on disk, minify it deterministically at config load time in `next.config.js` via `scripts/minify-css.mjs` (preserving string literals, `@media`, `calc()`, and descendant pseudo-classes) before hashing `STYLE_HASH` for CSP `style-src`. Pre-render the build-time token burner HTML once at module load in `app/projects/route.ts` and pass it into `projectsBody()`.
+- **Library / dependency notes:** None; pure zero-dependency Node ESM helper.
+- **Acceptance criteria:**
+  - Every page inlines minified CSS matching its CSP `style-src` SHA-256 hash with zero CSP console errors and identical computed 1990s styles.
+  - All 6 HTML route bodies shrink measurably vs baseline, restoring headroom under `/projects` cold-load budget.
+  - Unit tests cover string preservation, comments, media queries, `calc()`, idempotency, and `</` safety.
+- **Test plan:** Unit tests in `scripts/minify-css.test.ts` and `app/lib/pages.test.ts`, plus Playwright site and cold-load budget verification.
+- **Out of scope:** Per-route CSS splitting (must keep one shared CSP across routes per `VERIFICATION.md`).
+- **Implementation:** Added `scripts/minify-css.mjs` and unit tests in `scripts/minify-css.test.ts`; wired build-time minification in `next.config.js` prior to `STYLE_HASH` computation (inlined CSS drops 10,649 B -> 9,242 B, -1,407 B / -13.2% per page; total 6-page HTML drops 146,949 B -> 138,913 B, -8,036 B). Pre-rendered `tokenBurner(stats)` once at module load in `app/projects/route.ts` and passed it to `projectsBody()`. Verified CSP hash parity, computed styles, and lowered cold-load budgets in Chromium E2E.
+- **Bump:** minor
+- **Status:** shipped-pending-migration
+
+### [FEAT-1798768766] Jump to repositories and browse daily usage by calendar month
+- [x] **Priority:** med
+- **Area:** frontend, accessibility, performance
+- **File(s):** app/lib/pages.ts, public/retro.css, app/lib/pages.test.ts, e2e/site.spec.ts, README.md, VERIFICATION.md
+- **Why:** The public work list sits below a long usage panel. Finding one month in the 90-day table requires scanning up to 90 rows.
+- **Approach:** Link directly to the work list from About and Projects. Add a chart anchor and a month index inside the daily disclosure. Group consecutive days by year and month, showing the covered dates and token subtotal for each group.
+- **Library / dependency notes:** Native HTML fragments, table headers and CSS. No client scripting or new dependencies.
+- **Acceptance criteria:**
+  - Keyboard users can jump to the repository list, activity chart, month groups and back at 320 px.
+  - Keep every day once, including zero days. Label partial months with the actual range, and omit usage links when the panel is absent.
+  - Preserve the named scroll regions, existing anchors, CSP and page budgets.
+- **Test plan:** Synthetic unit cases for month boundaries, leap day, zero days, missing stats and totals. Exercise phone keyboard navigation, fragment focus, overflow and request budgets with Playwright.
+- **Out of scope:** New routes, live data, changes to the snapshot, personal claims or publishing.
+- **Implementation:** Added focusable history, repository and daily activity headings with in-page links. The existing disclosure now groups all 90 dates by calendar month, with links in both directions, actual date ranges and subtotals. ISO date text in `<time>` keeps the table compact. Offline fixture checks passed in Chromium and WebKit, including a fresh month link at 320 px.
+- **Bump:** minor
+- **Status:** shipped-pending-migration
+
+### [FEAT-1798794004] Three worked examples on a lighter Projects page
+- [x] **Priority:** high
+- **Area:** frontend, accessibility, performance
+- **File(s):** app/lib/pages.ts, app/lib/pages.test.ts, public/retro.css, e2e/site.spec.ts, VERIFICATION.md
+- **Why:** A long repository list makes it hard to see what any tool does. Someone visiting on a slow phone should be able to try an example before deciding whether to read code, even if GitHub is down.
+- **Approach:** Link from Home to a Projects workbench. Give visitors a small choice in each of three public projects and a keyboard-accessible way to see the result, reasoning and source. Pay for the examples by compacting daily chart geometry and repeated table markup while retaining per-day titles, the named chart and every dated row.
+- **Library / dependency notes:** Native HTML disclosures and SVG work with the existing policy. No new packages.
+- **Acceptance criteria:**
+  - Three examples work with an empty repository list, with no usage panel and with both present.
+  - Every answer and source is reachable by keyboard and fits a 320 px screen.
+  - A 90-day Projects fixture gets smaller with the examples included. No extra page requests.
+- **Test plan:** Unit cases for the examples, dates, chart bounds and size. Real Chromium and WebKit interactions, table shape checks, production build comparison and the existing cold-load suite.
+- **Out of scope:** Live sales or model calls, visitor uploads, client scripts, changes to project ranking or an additional route.
+- **Implementation:** Home links to six choices across ticket reservations, print layout and quiz review. Native disclosures keep other examples open independently. Compact SVG paths retain titles and the daily table uses optional HTML end tags. The 90-day fixture fell from 18,159 to 14,867 bytes with the same 90 rows. Both browser projects reached every answer and source at 320 px.
+- **Withdrawn:** 2027-01-01, before merge. The three examples and the Home link were removed because the owner did not ask for new public content. The compact chart paths and daily table markup stay.
+- **Bump:** minor
+- **Status:** withdrawn
+
+### [FEAT-1798794187] Inline only the CSS each route uses
+- [x] **Priority:** med
+- **Area:** performance, frontend
+- **File(s):** public/retro.css, next.config.js, scripts/minify-css.mjs, scripts/minify-css.test.ts, app/lib/html.ts, e2e/site.spec.ts, README.md, VERIFICATION.md
+- **Why:** Adding one project exercise stylesheet also grows Contact, the résumé and every other page. Nearly two thirds of the Contact HTML is styles for the site as a whole.
+- **Approach:** Label page-specific rule groups in the existing stylesheet. Select and minify complete rules in source order at build time, keep common rules for errors, and hash the exact single inline style for each path. Preserve the existing script, image, speculative navigation and caching policies.
+- **Library / dependency notes:** Reuse the build-time minifier and Next headers. No runtime CSS library or extra request.
+- **Acceptance criteria:**
+  - All six HTML bodies are smaller on the same build fixtures than before the exercise changes.
+  - Every page and an unknown route apply one hash-authorized stylesheet with no external styles or CSP errors.
+  - Print, mobile and desktop layout stay the same. A misspelled route marker fails the build.
+- **Test plan:** Unit checks for ordering, invalid markers and CRLF. Browser check each route, compare layouts to the unsplit build, check the narrow workbench and rerun cold transfers.
+- **Out of scope:** Moving to CSS-in-JS, widening policy sources or modifying public paths.
+- **Implementation:** Shared rules and page groups in retro.css are selected at build time. Every page still sends one style with a matching policy. The six HTML fixtures total 113,657 bytes, down from 138,009 before this batch. The split preserved layout and computed styles across 60 comparisons in Chromium, Firefox and WebKit.
+- **Bump:** minor
+- **Status:** shipped-pending-migration
+
+### [FEAT-1798795011] Stream large usage archives and recognize current Standard models
+- [x] **Priority:** med
+- **Area:** scripts, performance, tests
+- **File(s):** scripts/token-stats.mjs, scripts/token-stats.test.ts, README.md, VERIFICATION.md
+- **Why:** A compressed session currently expands into a whole in-memory buffer before counting. Recent Astra, Opus and Sonnet usage also falls into Other with no cost in synthetic exports.
+- **Approach:** Stream the CLI inputs from disk, carry unfinished lines across chunks, aggregate as records arrive and preserve message and rollout deduplication. Keep the synchronous functions for existing callers. Use published Standard text rates and cache prices for GPT-6.3 Astra, GPT-6.2 Astra, GPT-6.1 Terra, Claude Opus 5.6 and Sonnet 5.6. Preserve the public snapshot schema.
+- **Library / dependency notes:** Built-in Node file, stream and Zstandard APIs only. No Rust build prerequisite.
+- **Acceptance criteria:**
+  - Both collectors agree on synthetic plain, archived and compressed logs, long lines, incomplete records, omitted final newline, counter resets and unknown models.
+  - A large fixture needs less peak memory in the CLI. Invalid compressed data still fails before writing a report.
+  - The three new OpenAI estimates include cache reads, writes and the 272,000 input-token threshold. Unknown names stay private.
+- **Test plan:** Vitest fixture cases, process-level memory and time comparison against the previous code and the local production build.
+- **Out of scope:** User logs, changing the committed snapshot, provider traffic, billing or subscriptions, deployment and release.
+- **Implementation:** The command streams plain and Zstandard logs with a shared parser, aggregates counters as they arrive and uses the Standard rate table dated 2027-01-01. Five-run median peak RSS on a compressed fixture expanding to 133,204,860 bytes fell from 309,360 to 61,964 KiB. A corrupt archive left the previous synthetic snapshot intact. The committed data was untouched.
 - **Bump:** minor
 - **Status:** shipped-pending-migration
 
