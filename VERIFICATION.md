@@ -36,7 +36,7 @@ overwritten in place after each green run.
 |---|---|---|---|
 | Lint | ESLint 9 | zero warnings | `npm run lint` |
 | Types | TypeScript | zero errors | `npx tsc --noEmit` (local only; CI type-checks in `next build`) |
-| Unit | Vitest | 101 tests, 6 files | `npm test` |
+| Unit | Vitest | 109 tests, 6 files | `npm test` |
 | Build | Next.js | succeeds | `SITE_ORIGIN=http://localhost:3000 npm run build` |
 | E2E | Playwright | 62 listed: 62 run, 0 skip | `CI=1 npm run test:e2e` |
 
@@ -110,6 +110,11 @@ Nothing is skipped.
   attribute, bar colours come from the stylesheet, and the page has no horizontal
   overflow at 320 px. `parseTokenStats` accepts the committed
   `data/token-stats.json`, and an invalid snapshot omits the panel.
+- Export (FEAT-1798795011). Run the token stats fixture tests without a personal
+  log directory. Both collectors must agree across plain and compressed records,
+  file boundaries and active/archive duplicates. Check cache price boundaries,
+  unknown names and incomplete lines. Corrupt archives must reject the export.
+  The public snapshot is a separate owner-controlled publication.
 - Work and activity navigation (FEAT-1798768766): at 320 px use the keyboard to
   reach `/about#history`, `/projects#repositories` and the first project or empty
   notice. From `#activity`, open the daily table, tab to a month, jump to its

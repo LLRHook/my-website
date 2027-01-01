@@ -139,14 +139,23 @@ parsing. It reads Claude Code logs in `~/.claude/projects` and Codex logs in
 Claude Code assistant messages are counted once per message id, at the
 largest usage logged for that id (Claude Code logs partial usage while a message
 streams), and Codex token counts are summed as per-event deltas of each rollout's cumulative
-totals. Both plain `.jsonl` and Zstandard-compressed `.jsonl.zst` logs are read,
-including archived Codex sessions; duplicate plain/compressed or active/archived
-copies of a rollout count once. Malformed lines are skipped. It writes
+totals. The CLI streams both plain `.jsonl` and Zstandard `.jsonl.zst` logs.
+It retains unfinished records, message totals for deduplication and a set of
+rollout names. Duplicate plain, compressed and archived copies count once.
+Malformed lines are skipped. A broken archive stops the export before it
+replaces the public snapshot. The CLI writes
 `data/token-stats.json`: lifetime and 30-day totals, a Claude Code / Codex split,
 the top six models, and 90 local
 days, each split into input, output, cache-write and cache-read tokens with an
-API-equivalent cost from the dated list-price table in the script. Only priced
-models are named; others count tokens, no cost, and appear as Other. It covers
+API-equivalent estimate from the script's dated table. The 2027-01-01 additions
+cover [GPT-6.3 Astra and GPT-6.1 Terra](https://developers.openai.com/api/docs/pricing),
+[GPT-6.2 Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra) and
+[Claude Opus and Sonnet 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-caching).
+The estimate uses global Standard text rates and assumes 30-minute OpenAI cache
+writes. Input above 272,000 tokens including cached input uses long context rates
+for the full OpenAI request. Subscription charges and accelerated processing
+can differ. Unknown names remain grouped under Other and add no cost.
+It covers
 all available Claude Code and Codex sessions on the machine; deleting source logs
 removes their usage from later exports. The file holds no paths, project
 names, session ids, prompts or tool names, and is rewritten only when it changes.

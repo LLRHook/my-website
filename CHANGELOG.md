@@ -20,6 +20,8 @@ under each release/date heading.
 
 - 2027-01-01 local production fixtures on 69b4996 plus FEAT-1791988187, FEAT-1798794004, FEAT-1798794187, BUG-1798794037 and BUG-1798794340, before commit. Node 24.15.0, installed lockfile dependencies, lint and types clean, 101 Vitest tests in 6 files, production build with two workers. Playwright passed all 62 tests (38 Chromium and 24 WebKit, no retries or skips). Full Chromium passed all 14 performance tests. The build used 32 fictional repositories, 90 synthetic days and placeholder media. Live assets, real devices and deployment remain unverified.
 
+- 2027-01-01 local production fixtures on c771395 plus FEAT-1798795011, before commit. Node 24.15.0, installed lockfile dependencies, lint and types clean, 109 Vitest tests in 6 files, production build with two workers. Playwright passed all 62 checks (38 Chromium and 24 WebKit, 0 retries or skips). Eight synthetic export cases preserved every token total. The current model case also priced previously unknown usage. No live logs, snapshot publication or deployment.
+
 ### Added
 
 ### Changed

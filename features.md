@@ -311,6 +311,23 @@ the end of their section, sorted by id on read.
 - **Bump:** minor
 - **Status:** shipped-pending-migration
 
+### [FEAT-1798795011] Stream large usage archives and recognize current Standard models
+- [x] **Priority:** med
+- **Area:** scripts, performance, tests
+- **File(s):** scripts/token-stats.mjs, scripts/token-stats.test.ts, README.md, VERIFICATION.md
+- **Why:** A compressed session currently expands into a whole in-memory buffer before counting. Recent Astra, Opus and Sonnet usage also falls into Other with no cost in synthetic exports.
+- **Approach:** Stream the CLI inputs from disk, carry unfinished lines across chunks, aggregate as records arrive and preserve message and rollout deduplication. Keep the synchronous functions for existing callers. Use published Standard text rates and cache prices for GPT-6.3 Astra, GPT-6.2 Astra, GPT-6.1 Terra, Claude Opus 5.6 and Sonnet 5.6. Preserve the public snapshot schema.
+- **Library / dependency notes:** Built-in Node file, stream and Zstandard APIs only. No Rust build prerequisite.
+- **Acceptance criteria:**
+  - Both collectors agree on synthetic plain, archived and compressed logs, long lines, incomplete records, omitted final newline, counter resets and unknown models.
+  - A large fixture needs less peak memory in the CLI. Invalid compressed data still fails before writing a report.
+  - The three new OpenAI estimates include cache reads, writes and the 272,000 input-token threshold. Unknown names stay private.
+- **Test plan:** Vitest fixture cases, process-level memory and time comparison against the previous code and the local production build.
+- **Out of scope:** User logs, changing the committed snapshot, provider traffic, billing or subscriptions, deployment and release.
+- **Implementation:** The command streams plain and Zstandard logs with a shared parser, aggregates counters as they arrive and uses the Standard rate table dated 2027-01-01. Five-run median peak RSS on a compressed fixture expanding to 133,204,860 bytes fell from 309,360 to 61,964 KiB. A corrupt archive left the previous synthetic snapshot intact. The committed data was untouched.
+- **Bump:** minor
+- **Status:** shipped-pending-migration
+
 ## Shipped
 
 ### [FEAT-1781507205] Restore prominent interactive star/aurora background
