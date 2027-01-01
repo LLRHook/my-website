@@ -6,18 +6,13 @@ import type { RepoSummary } from "./types";
 const repo = (overrides: Partial<RepoSummary> = {}): RepoSummary => ({ id: 1, name: "demo-project", owner: "owner", description: "A project", htmlUrl: "https://github.com/owner/demo-project", homepage: null, language: "Go", stars: 3, pushedAt: "2026-01-01T00:00:00Z", ...overrides });
 
 describe("page bodies", () => {
-  it("offers all three examples even without repository data or a usage snapshot", () => {
-    expect(homeBody()).toContain('href="/projects#workbench"');
+  it("lists real project data only, with no invented examples or quiz", () => {
+    expect(homeBody()).not.toMatch(/workbench|Try three projects/);
     const empty = projectsBody([]);
     expect(empty).toContain('class="notice"');
     for (const html of [empty, projectsBody([repo()], stats())]) {
-      expect(html.match(/<article>/g)).toHaveLength(3);
-      expect(html.match(/<summary tabindex="0">/g)).toHaveLength(6);
-      expect(html).toContain('id="workbench" tabindex="-1"');
-      for (const name of ["sre-observability-lab", "image-to-pdf-converter", "quizme"]) {
-        expect(html.split(`<details name="${name}">`)).toHaveLength(3);
-        expect(html).toContain(`href="https://github.com/LLRHook/${name}"`);
-      }
+      expect(html).not.toMatch(/workbench|Try examples|<article>/);
+      expect(html).toContain('<h2 id="repositories" tabindex="-1">Repositories</h2>');
       expect(html).not.toMatch(/<script|<form| onclick=| style=/);
     }
   });

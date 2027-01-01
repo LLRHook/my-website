@@ -47,15 +47,6 @@ blockquote { margin: 16px 24px; padding: 8px 12px; background: #ffffe0; border: 
 .jumps { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 4px; line-height: 1.75; }
 .jumps a { font-weight: bold; }
 
-/* @routes /projects */
-.bench { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr)); gap: 10px; }
-.bench article { display: flex; flex-direction: column; background: #eee; border: 2px outset #eee; padding: 8px; }
-.bench h3 { margin: 0; padding: 3px 6px; color: white; background: #000080; }
-.bench summary { cursor: pointer; padding: 9px 4px; color: #000080; font-weight: bold; }
-.bench details[open] { background: white; box-shadow: inset 0 0 0 1px navy; }
-.bench details p { margin: 0; padding: 4px 8px 9px; }
-.bench a { align-self: start; margin-top: auto; padding-top: 10px; }
-
 /* @routes * */
 main :target { scroll-margin-top: 8px; }
 

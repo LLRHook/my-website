@@ -235,7 +235,7 @@ async function loadRepoList(now: number): Promise<RepoListResult> {
   }
 
   console.warn("[github] No repos returned from GitHub API");
-  return { repos: [], source: "empty", degraded: outcome.failed || true };
+  return { repos: [], source: "empty", degraded: true };
 }
 
 export async function fetchRepoListWithStatus(options: { bypassFreshCache?: boolean; now?: number } = {}): Promise<RepoListResult> {

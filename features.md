@@ -291,8 +291,9 @@ the end of their section, sorted by id on read.
 - **Test plan:** Unit cases for the examples, dates, chart bounds and size. Real Chromium and WebKit interactions, table shape checks, production build comparison and the existing cold-load suite.
 - **Out of scope:** Live sales or model calls, visitor uploads, client scripts, changes to project ranking or an additional route.
 - **Implementation:** Home links to six choices across ticket reservations, print layout and quiz review. Native disclosures keep other examples open independently. Compact SVG paths retain titles and the daily table uses optional HTML end tags. The 90-day fixture fell from 18,159 to 14,867 bytes with the same 90 rows. Both browser projects reached every answer and source at 320 px.
+- **Withdrawn:** 2027-01-01, before merge. The three examples and the Home link were removed because the owner did not ask for new public content. The compact chart paths and daily table markup stay.
 - **Bump:** minor
-- **Status:** shipped-pending-migration
+- **Status:** withdrawn
 
 ### [FEAT-1798794187] Inline only the CSS each route uses
 - [x] **Priority:** med

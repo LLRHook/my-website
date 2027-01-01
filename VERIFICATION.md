@@ -97,10 +97,7 @@ Nothing is skipped.
   synthetic usage and placeholder media. Use `npx playwright test -g 'slow connection'`
   for a focused repeat. A temporary zero FCP limit in a scratch copy failed at
   616 ms on /projects. The restored six-test run took 6.9 seconds.
-- Workbench (FEAT-1798794004). At 320 px, follow the Home link, open both
-  answers in all three projects with Tab and Enter, then tab to each source.
-  Choices close only their own sibling. The daily table still has three cells per
-  date, and each nonzero bar retains its title.
+- Daily chart and table: three cells per date, and each nonzero bar retains its title.
 - Per-route CSS (FEAT-1798794187). Every page and the 404, including
   /Projects and /SHOP, authorize the exact inline style. Check all six routes in
   print and on a phone after changing the shared and page-specific groups.

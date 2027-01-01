@@ -239,32 +239,6 @@ test("projects shows the token burner panel without inline styles", async ({ pag
   expect(await panel.locator(".burner-chart svg").evaluate((element) => element.getBoundingClientRect().width)).toBeLessThanOrEqual(320);
 });
 
-test("try both outcomes in each project by keyboard at 320px", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
-  await page.goto("/");
-  await page.getByRole("link", { name: "Try three projects" }).press("Enter");
-  await expect(page).toHaveURL(/\/projects#workbench$/);
-  await expect(page.locator("#workbench")).toBeFocused();
-  const cards = page.locator(".bench article");
-  await expect(cards).toHaveCount(3);
-  const results = [["both read", "67 buyers"], ["7.5 × 3.75", "10 × 5"], ["45 possible", "Both mistakes"]];
-  for (const [index, answers] of results.entries()) {
-    const card = cards.nth(index);
-    for (const [choice, answer] of answers.entries()) {
-      await page.keyboard.press("Tab");
-      await expect(card.locator("summary").nth(choice)).toBeFocused();
-      await page.keyboard.press("Enter");
-      const result = card.locator("details[open] p");
-      await expect(result).toBeVisible();
-      await expect(result).toContainText(answer);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-    }
-    await page.keyboard.press("Tab");
-    await expect(card.getByRole("link")).toBeFocused();
-  }
-  await expect(page.locator(".bench details[open]")).toHaveCount(3);
-});
-
 test("work links lead to history and the public repository list on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/about");

@@ -11,7 +11,7 @@ file, with no JavaScript in the browser.
 
 - Home (`/`): welcome and updates.
 - About Me (`/about`): biography and work and project history.
-- Projects (`/projects`): three interactive examples at `/projects#workbench`, the token burner (AI coding-agent token usage) and a table of public GitHub repositories.
+- Projects (`/projects`): the token burner (AI coding-agent token usage) and a table of public GitHub repositories.
 - Resume (`/resume`): experience, projects, education, skills, and a PDF download.
 - TCG Shop (`/shop`): GoStopTCG overview, stocked games, fulfillment info, and direct TCGplayer and CardTrader storefront links.
 - Contact (`/contact`): email, GitHub, LinkedIn, and an email guestbook.
@@ -112,8 +112,6 @@ NEW label, disables both for reduced motion, and supplies print styles.
 - `e2e/performance.spec.ts` (Chromium, runs in CI): cold-load request and byte limits, first paint and load time budgets under a throttled connection, and prerendering of hovered links. Budgets are recorded in [VERIFICATION.md](VERIFICATION.md).
 
 ## GitHub data
-
-Open **Try three projects** on Home and choose an answer about ticket sales, paper size or a quiz. Each example works in the browser with native disclosures even when the repository list is unavailable. The examples use fixed numbers and send no input to the projects.
 
 The Projects table is generated on the server and revalidated hourly. It shows
 public, non-fork repositories with descriptions, excluding the profile repo.
